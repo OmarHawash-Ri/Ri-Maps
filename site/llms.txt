@@ -5,10 +5,12 @@
 Say where you are starting and going, paste a playlist link, and Ri Maps lines the songs up along the route so the music lasts the walk or drive. It gives spoken turn-by-turn directions, redraws the road when you skip a song or miss a turn, offers a longer route for more songs, remembers which street each song played on, and makes a poster of the trip.
 
 ## Facts
-- Price: free, no account, no ads.
+- Price: free, no account. Ri Maps has no ads; YouTube’s player may show its own.
 - Platforms: web browser at https://rimaps.app/app/, Android (APK download), iPhone (IPA to install with AltStore or Sideloadly). Not in Google Play or the App Store yet.
 - Songs counted with their real length: YouTube, YouTube Music, SoundCloud, Deezer, Apple Music albums, your own audio files.
-- Counted at 3.5 minutes a song: Spotify, Apple Music playlists, TIDAL, Amazon Music and others.
+- Counted at 3.5 minutes a song: Spotify, Apple Music playlists, TIDAL, Amazon Music and others, until you paste their songs, which gives the real lengths.
+- Several playlists can be mixed in one trip. On the website, YouTube, SoundCloud and your own files play in the page.
+- Trips that can't be driven also work, as "what if" trips: real roads to a harbour, a ship along a real sea route, and a car or ship that moves with the music. One is ready made: Cape Town to Singapore, 56 countries, 43,679 km.
 - No live traffic data.
 - Privacy: trips, places and music stay on the device; see https://rimaps.app/privacy.html
 

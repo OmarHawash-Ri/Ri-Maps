@@ -1,4 +1,4 @@
-import { AVERAGE_SONG_MS, type Track } from './engine'
+import { AVERAGE_SONG_MS } from './engine'
 import type { Music } from './MusicPicker'
 import * as youtube from './youtube'
 
@@ -47,6 +47,12 @@ export function playlistLink(text: string): Link | null {
   return known && path.length > 1 ? { what: 'other', service: known[1], url: url.href } : null
 }
 
+/** Every playlist in what was pasted, so several can be added in one go. */
+export function playlistLinks(text: string): string[] {
+  const found = (text.match(/https:\/\/\S+|spotify:(?:playlist|album):\w+/g) ?? []).filter((word) => playlistLink(word))
+  return [...new Set(found)]
+}
+
 /** “todays-hits” in the address, as a name. Numbers and codes aren't names. */
 function nameIn(url: string): string {
   const word = new URL(url).pathname.split('/').reverse().find((p) => /[a-z]{3}/i.test(p) && !/^(pl\.|playlists?$|albums?$|sets$|browse$|share$)/.test(p) && !/\d{4}/.test(p) && !/^[0-9a-f-]{20,}$/i.test(p) && p.length > 3)
@@ -62,6 +68,8 @@ async function describe(link: Link): Promise<{ title?: string; thumbnail_url?: s
   const at = { spotify: 'https://open.spotify.com/oembed', youtube: 'https://www.youtube.com/oembed', soundcloud: 'https://soundcloud.com/oembed' }[link.what as 'spotify']
   if (!at) return {}
   const res = await fetch(`${at}?${params}`)
+  // YouTube refuses this for some public playlists, which still open fine. Only a 404 means there is no such playlist.
+  if (!res.ok && link.what === 'youtube' && res.status !== 404) return {}
   if (!res.ok) throw gone(link.service)
   return res.json()
 }
@@ -70,7 +78,7 @@ async function describe(link: Link): Promise<{ title?: string; thumbnail_url?: s
  * Opens a page of another service out of sight and waits for what it posts back. It runs apart from the app, so it can't
  * see anything of the traveller's.
  */
-function hear<T>(set: (frame: HTMLIFrameElement) => void, read: (message: unknown, frame: HTMLIFrameElement, from: string) => T | undefined): Promise<T> {
+export function hear<T>(set: (frame: HTMLIFrameElement) => void, read: (message: unknown, frame: HTMLIFrameElement, from: string) => T | undefined, wait = 20_000): Promise<T> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
     frame.style.cssText = 'position:fixed;left:-999px;width:300px;height:200px;visibility:hidden'
@@ -86,14 +94,14 @@ function hear<T>(set: (frame: HTMLIFrameElement) => void, read: (message: unknow
       done()
       resolve(found)
     }
-    const timer = setTimeout(() => { done(); reject(new Error('That took too long. Check your connection and try again')) }, 20_000)
+    const timer = setTimeout(() => { done(); reject(new Error('That took too long. Check your connection and try again')) }, wait)
     addEventListener('message', listen)
     set(frame)
     document.body.append(frame)
   })
 }
 
-const parse = (text: string) => {
+export const parse = (text: string) => {
   try {
     return JSON.parse(text) ?? {}
   } catch {
@@ -170,18 +178,21 @@ export async function readLink(text: string): Promise<Music> {
   if (link.what === 'soundcloud') return soundcloud(link)
   if (link.what === 'deezer') return deezer(link)
   if (link.what === 'apple-album') return appleAlbum(link)
+  if (link.what === 'youtube' && youtube.canRead) {
+    const list = youtube.listIdOf(link.url)
+    const [tracks, { name = 'YouTube playlist', image }] = await Promise.all([youtube.playlistTracks(list), youtube.playlistAbout(list)])
+    if (!tracks.length) throw new Error(`“${name}” has no songs that can be played`)
+    return { kind: 'youtube', name, tracks, url: link.url, image: image ?? tracks[0].image }
+  }
   const about = await describe(link)
   const name = about.title || nameIn(link.url) || `${link.service} playlist`
-  if (link.what === 'youtube') {
-    const tracks: Track[] = youtube.canRead ? await youtube.playlistTracks(youtube.listIdOf(link.url)) : []
-    if (youtube.canRead && !tracks.length) throw new Error(`“${name}” has no songs that can be played`)
-    return { kind: 'youtube', name, tracks, url: link.url, image: about.thumbnail_url ?? tracks[0]?.image }
-  }
+  if (link.what === 'youtube') return { kind: 'youtube', name, tracks: [], url: link.url, image: about.thumbnail_url }
   if (link.what === 'spotify') return { kind: 'spotify', name, tracks: [], url: link.url, uri: link.uri, image: about.thumbnail_url }
   return { kind: 'link', service: link.service, name, tracks: [], url: link.url }
 }
 
-export const serviceOf = (music: { kind: string; service?: string }) => music.service ?? (music.kind === 'youtube' ? 'YouTube' : 'Spotify')
+export const serviceOf = (music: { kind: string; service?: string }) =>
+  music.service ?? ({ youtube: 'YouTube', files: 'Your files', mix: 'Several places' }[music.kind] ?? 'Spotify')
 
 /** Chosen music whose songs the app can't see. */
 export const unread = (music: { tracks: unknown[] } | null) => !!music && !music.tracks.length

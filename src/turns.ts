@@ -6,7 +6,7 @@ export interface Lane { sides: Side[]; use: boolean }
 export interface Turn {
   /** Metres from the start of the route. */
   m: number
-  type: 'depart' | 'turn' | 'keep' | 'exit' | 'ramp' | 'merge' | 'roundabout' | 'arrive'
+  type: 'depart' | 'turn' | 'keep' | 'exit' | 'ramp' | 'merge' | 'roundabout' | 'arrive' | 'board' | 'land'
   side: Side
   /** The road it leads onto. */
   road: string
@@ -50,6 +50,8 @@ const NTH = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'sevent
 
 export function sayTurn({ type, side, road, exit }: Turn): string {
   const onto = road ? ` onto ${road}` : ''
+  if (type === 'board') return `board the ship at ${road}`
+  if (type === 'land') return `leave the ship at ${road}`
   if (type === 'arrive') return side === 'left' || side === 'right' ? `you arrive, on the ${side}` : 'you arrive'
   if (type === 'roundabout') return exit ? `at the roundabout, take the ${NTH[exit] ?? `${exit}th`} exit${onto}` : `go round the roundabout${onto}`
   if (side === 'uturn') return `make a U-turn${onto}`

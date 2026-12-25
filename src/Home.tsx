@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  BedDouble, BriefcaseBusiness, ChevronRight, MapPinned, Clock3, Coffee, Dumbbell, Fuel, Heart, House, ListMusic, LocateFixed, type LucideIcon,
+  BedDouble, BriefcaseBusiness, ChevronRight, MapPinned, Clock3, Coffee, Dumbbell, Fuel, Globe, Heart, House, ListMusic, LocateFixed, type LucideIcon,
   Music2, Plane, PlugZap, ShoppingCart, TreePalm, Trees, Utensils,
 } from 'lucide-react'
 import { estimateSongs } from './engine'
@@ -11,7 +11,8 @@ import type { Memory } from './memories'
 import type { Music } from './MusicPicker'
 import { PasteLink } from './PasteLink'
 import { PlaceField } from './PlaceField'
-import { songsWord } from './words'
+import { GRAND } from './trips/grand'
+import { many, songsWord } from './words'
 import * as spotify from './spotify'
 import { useSynced } from './synced'
 import { useSongsAway, type Away } from './tripSongs'
@@ -34,16 +35,20 @@ interface Props {
   onLocate: () => void
   onPick: (place: Place, vibe?: VibeId) => void
   onMusic: (music: Music) => void
+  /** Puts it with what is already chosen, and says what became of it. */
+  onAdd: (music: Music) => string
   onOpenMusic: () => void
   onError: (error: unknown) => void
   memories: Memory[]
   onMusicMap: () => void
+  /** The ready-made trip through as many countries as a car could reach. */
+  onGrand: () => void
   /** The box being typed in, while the search is open. */
   typing: 'from' | 'to' | null
   onClose: () => void
 }
 
-export function Home({ from, near, mode, saved, recents, music, connected, onFrom, onLocate, onPick, onMusic, onOpenMusic, onError, memories, onMusicMap, typing, onClose }: Props) {
+export function Home({ from, near, mode, saved, recents, music, connected, onFrom, onLocate, onPick, onMusic, onAdd, onOpenMusic, onError, memories, onMusicMap, onGrand, typing, onClose }: Props) {
   const [kind, setKind] = useState<PlaceKind | null>(null)
   const toBox = useRef<HTMLDivElement>(null)
   // While the start is being typed, a known place is the start. Then the destination is asked for.
@@ -90,7 +95,7 @@ export function Home({ from, near, mode, saved, recents, music, connected, onFro
 
       {kind && <Nearby kind={kind} from={from?.at ?? null} mode={mode} onPick={onPick} />}
 
-      <Listening music={music} connected={connected} onMusic={onMusic} onOpen={onOpenMusic} onError={onError} />
+      <Listening music={music} connected={connected} onMusic={onMusic} onAdd={onAdd} onOpen={onOpenMusic} onError={onError} />
 
       {memories.length > 0 && (
         <section>
@@ -122,6 +127,23 @@ export function Home({ from, near, mode, saved, recents, music, connected, onFro
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {!typing && (
+        <section>
+          <h2>What if</h2>
+          <ul className="rows">
+            <li>
+              <button onClick={onGrand}>
+                <Globe size={18} aria-hidden />
+                <b>{GRAND.from.name} to {GRAND.to.name}</b>
+                <span>{GRAND.countries} countries, {distance(GRAND.metres)}</span>
+                <em><b>{many(estimateSongs(GRAND.ms))}</b> songs</em>
+              </button>
+            </li>
+          </ul>
+          <p className="hint">Any two places work, even with a sea between them. The car then moves with your music.</p>
         </section>
       )}
     </div>
@@ -174,7 +196,7 @@ function Nearby({ kind, from, mode, onPick }: { kind: PlaceKind; from: LngLat | 
 }
 
 /** What will be playing: connect Spotify once, then Liked Songs and playlists sit here as covers. */
-function Listening({ music, connected, onMusic, onOpen, onError }: { music: Music | null; connected: boolean; onMusic: Props['onMusic']; onOpen: () => void; onError: Props['onError'] }) {
+function Listening({ music, connected, onMusic, onAdd, onOpen, onError }: { music: Music | null; connected: boolean; onMusic: Props['onMusic']; onAdd: Props['onAdd']; onOpen: () => void; onError: Props['onError'] }) {
   const { library, progress } = useSynced(connected, onError)
   const lists = library?.lists
 
@@ -198,7 +220,7 @@ function Listening({ music, connected, onMusic, onOpen, onError }: { music: Musi
       </li>
     </ul>
   )
-  const paste = <PasteLink onMusic={onMusic} />
+  const paste = <PasteLink music={music} onMusic={onAdd} />
 
   if (!connected) {
     return (

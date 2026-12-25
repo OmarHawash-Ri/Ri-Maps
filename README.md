@@ -28,8 +28,10 @@
 
 - **Songs, not minutes:** how many songs away a place is, and music that ends as you arrive.
 - **Any playlist:** paste a link from Spotify, YouTube, SoundCloud, Apple Music, Deezer and more, or add your own files.
+- **Several at once:** mix playlists from YouTube, SoundCloud and your files. On the website they play right beside the map.
 - **A road in colour:** every song is a stretch of the way, with its cover beside it.
 - **Turns in time:** a voice calls each turn, and says when one falls as a song ends.
+- **What if:** trips nobody can drive work too. Drive to a harbour, sail round the land on a real sea route, and drive on; the car or ship moves with your music. Try Cape Town to Singapore through 56 countries.
 - **It keeps up:** skip a song and the road changes; miss a turn and it finds a new way.
 - **The long way:** take a longer route when you want one more song.
 - **Streets that remember:** a map of where each song played, kept on your phone.
@@ -51,6 +53,11 @@ The host must serve `index.html` for `/callback`. `public/_redirects` (Netlify, 
 
 The website installs as an app and opens offline with your last trip. The single HTML file opens by double-clicking it.
 It needs a connection for maps and directions, and it can't sign in to Spotify, because Spotify has to send you back to a web address.
+
+## Sailing
+
+Ship routes are worked out in the app, with no service to ask: a chart of half-degree squares (`src/sea/chart.json`, 4 KB, made by `tools/sea-chart.mjs`
+from a public outline of the world's land), about 170 harbours, and the shortest open water between them. It is for fun, not for navigation.
 
 ## Maps
 
@@ -95,6 +102,8 @@ Click its icon to set your usual song length. It reads the page only on those tw
 
 ## Good to know
 
+- Record labels don't let their YouTube videos play on `127.0.0.1`, so many songs are skipped in development. On a real domain they play.
+- Spotify and some others keep song lengths to themselves. Paste the playlist's link, then its songs copied from the app, and [ReccoBeats](https://reccobeats.com) or Deezer give the real ones.
 - Spotify doesn't share song genres. Moods search public Spotify playlists instead; for your own MP3s, genres come from the file's tags.
 
 - Times come from OpenStreetMap routing without live traffic, so there is an extra-time control.

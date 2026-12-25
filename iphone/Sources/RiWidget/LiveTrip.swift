@@ -4,39 +4,145 @@ import TripShared
 import WidgetKit
 
 /// The trip while you travel: lock screen, Dynamic Island, and the CarPlay dashboard.
+///
+/// Small, the island has the next turn on the left, or the traveller while it is far off, and the songs to go on the
+/// right. Opened, each stays on its own side, with the road and the song below.
 struct LiveTrip: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TripAttributes.self) { context in
             LiveSign(trip: context.attributes, state: context.state, stale: context.isStale)
         } dynamicIsland: { context in
-            let look = Look(theme: "dark", scheme: .dark, hyper: context.attributes.hyper)
+            let (trip, state) = (context.attributes, context.state)
+            let look = Look(theme: "dark", scheme: .dark, hyper: trip.hyper)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { Crossing(who: context.attributes.who, size: 40) }
+                DynamicIslandExpandedRegion(.leading) {
+                    TurnMark(turn: state.arrived ? nil : state.turn, who: trip.who, size: 44)
+                }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.state.arrived ? "Here" : "\(context.state.left)").font(face(context.state.arrived ? 24 : 38)).contentTransition(.numericText(countsDown: true))
+                    SongsToGo(state: state, size: 34)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 0) {
-                        Text(context.attributes.to).font(face(17)).lineLimit(1)
-                        Text(context.state.arrived ? "You made it" : "\(songsWord(context.state.left)) to go").font(face(13, bold: false))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(headline(trip, state)).font(face(19)).monospacedDigit().contentTransition(.numericText())
+                        Text(subline(trip, state)).font(face(14, bold: false)).foregroundStyle(.white.opacity(0.75))
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        RoadStrip(road: context.attributes.road, done: context.state.done, who: nil, look: look, height: 10)
-                        if !context.state.title.isEmpty, !context.state.arrived { Text(context.state.title).font(face(13, bold: false)).lineLimit(1) }
+                    VStack(spacing: 8) {
+                        SongLine(state: state, stale: context.isStale)
+                        RoadStrip(road: state.road, done: state.done, who: trip.who, look: look, height: 9)
                     }
+                    .padding(.top, 6)
                 }
             } compactLeading: {
-                Crossing(who: context.attributes.who, size: 24)
+                if let turn = state.turn, turn.near, !state.arrived {
+                    HStack(spacing: 3) {
+                        Image(systemName: turn.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Look.brass)
+                        Text(turn.away).font(face(14)).monospacedDigit().contentTransition(.numericText())
+                    }
+                } else {
+                    Crossing(who: trip.who, size: 24)
+                }
             } compactTrailing: {
-                Text(context.state.arrived ? "Here" : "\(context.state.left)").font(face(16)).foregroundStyle(Look.brass).contentTransition(.numericText(countsDown: true))
+                if state.arrived {
+                    Image(systemName: "mappin").font(.system(size: 14, weight: .bold)).foregroundStyle(Look.brass)
+                } else {
+                    HStack(spacing: 2) {
+                        Text("\(state.left)").font(face(15)).monospacedDigit().contentTransition(.numericText(countsDown: true))
+                        Image(systemName: "music.note").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundStyle(Look.brass)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(state.left) \(songsWord(state.left)) to go")
+                }
             } minimal: {
-                Text(context.state.arrived ? "✓" : "\(context.state.left)").font(face(15)).foregroundStyle(Look.brass)
+                if let turn = state.turn, turn.near, !state.arrived {
+                    Image(systemName: turn.symbol).font(.system(size: 13, weight: .bold)).foregroundStyle(Look.brass)
+                } else if state.arrived {
+                    Image(systemName: "mappin").font(.system(size: 13, weight: .bold)).foregroundStyle(Look.brass)
+                } else {
+                    Text("\(state.left)").font(face(15)).foregroundStyle(Look.brass).contentTransition(.numericText(countsDown: true))
+                }
             }
+            .keylineTint(Color(hex: state.colour))
             .widgetURL(URL(string: "rimaps://trip"))
         }
         .supplementalActivityFamilies([.small]) // what CarPlay and Apple Watch show
+    }
+}
+
+private func headline(_ trip: TripAttributes, _ state: TripAttributes.ContentState) -> String {
+    if state.arrived { return "You’ve arrived" }
+    guard let turn = state.turn else { return trip.to }
+    return "In \(turn.away)"
+}
+
+private func subline(_ trip: TripAttributes, _ state: TripAttributes.ContentState) -> String {
+    guard !state.arrived, let turn = state.turn, !turn.road.isEmpty else { return trip.to }
+    return turn.road
+}
+
+/// The arrow of the next turn, or whoever is travelling when there is none.
+struct TurnMark: View {
+    let turn: NextTurn?
+    let who: String
+    let size: CGFloat
+
+    var body: some View {
+        if let turn {
+            Image(systemName: turn.symbol)
+                .font(.system(size: size * 0.5, weight: .bold))
+                .foregroundStyle(Color(hex: "#16181d"))
+                .frame(width: size, height: size)
+                .background(Look.brass, in: .rect(cornerRadius: size * 0.3))
+                .accessibilityHidden(true)
+        } else {
+            Crossing(who: who, size: size)
+        }
+    }
+}
+
+struct SongsToGo: View {
+    let state: TripAttributes.ContentState
+    let size: CGFloat
+
+    var body: some View {
+        if state.arrived {
+            Image(systemName: "mappin").font(.system(size: size * 0.7, weight: .bold)).foregroundStyle(Look.brass)
+        } else {
+            VStack(spacing: -3) {
+                Text("\(state.left)").font(face(size)).foregroundStyle(Look.brass).contentTransition(.numericText(countsDown: true))
+                Text(songsWord(state.left)).font(face(12)).foregroundStyle(.white.opacity(0.75))
+            }
+            .lineLimit(1)
+        }
+    }
+}
+
+/// The song playing, marked with its own colour of road, and when you get there.
+struct SongLine: View {
+    let state: TripAttributes.ContentState
+    let stale: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if stale, !state.arrived {
+                Text("Open Ri Maps to go on counting")
+            } else {
+                if !state.title.isEmpty, !state.arrived {
+                    RoundedRectangle(cornerRadius: 2).fill(Color(hex: state.colour)).frame(width: 4, height: 15)
+                    Text(state.title)
+                }
+                Spacer(minLength: 8)
+                if !state.arrived { Text(state.arrival, style: state.arrival.timeIntervalSinceNow > 20 * 3600 ? .date : .time).monospacedDigit().foregroundStyle(.white.opacity(0.75)).fixedSize() }
+            }
+        }
+        .font(face(14, bold: false))
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -51,29 +157,23 @@ struct LiveSign: View {
     private var compact: Bool { family == .small }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 4 : 8) {
-            HStack(alignment: .center, spacing: 12) {
+        VStack(alignment: .leading, spacing: compact ? 5 : 10) {
+            HStack(spacing: compact ? 8 : 12) {
+                TurnMark(turn: state.arrived ? nil : state.turn, who: trip.who, size: compact ? 34 : 46)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(trip.to).font(face(compact ? 17 : 21)).lineLimit(compact ? 1 : 2).minimumScaleFactor(0.75)
-                    if state.arrived {
-                        Text("You made it").font(face(14, bold: false))
-                    } else if stale {
-                        Text("Open Ri Maps to go on counting").font(face(13, bold: false)).lineLimit(1)
-                    } else {
-                        if !compact, !state.title.isEmpty { Text(state.title).font(face(14, bold: false)).lineLimit(1) }
-                        Text("There at \(Text(state.arrival, style: .time))").font(face(14, bold: false)).lineLimit(1)
-                    }
+                    Text(headline(trip, state)).font(face(compact ? 17 : 21)).monospacedDigit().contentTransition(.numericText())
+                    Text(subline(trip, state)).font(face(compact ? 13 : 15, bold: false)).foregroundStyle(.white.opacity(0.75))
                 }
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: compact ? -4 : -6) {
-                    Text(state.arrived ? "Here" : "\(state.left)").font(face(state.arrived ? 28 : compact ? 38 : 50)).foregroundStyle(Look.brass).contentTransition(.numericText(countsDown: true))
-                    if !state.arrived { Text("\(songsWord(state.left)) to go").font(face(compact ? 11 : 13)) }
-                }
+                SongsToGo(state: state, size: compact ? 28 : 36)
             }
-            RoadStrip(road: trip.road, done: state.done, who: trip.who, look: look, height: compact ? 8 : 11)
+            if !compact { SongLine(state: state, stale: stale) }
+            RoadStrip(road: state.road, done: state.done, who: trip.who, look: look, height: compact ? 7 : 10)
         }
         .foregroundStyle(.white)
-        .padding(compact ? 12 : 18)
+        .padding(compact ? 10 : 14)
         .activityBackgroundTint(look.sign)
         .activitySystemActionForegroundColor(.white)
         .accessibilityElement(children: .combine)

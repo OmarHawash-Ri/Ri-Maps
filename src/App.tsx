@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { App as Phone } from '@capacitor/app'
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
@@ -6,14 +7,17 @@ import { ArrowLeft, ChevronRight, Image as ImageIcon, ListMusic, Layers, LocateF
 import { roadColours, songColour } from './colour'
 import { Dialog } from './Dialog'
 import { arrivalNote, breaksAfter, duration, estimateSongs, milestone, planTrip, songAt, type FillMode, type Track } from './engine'
-import { along, distance, fetchGoogleRoute, fetchLongWay, fetchWays, mapLinks, metresBetween, progressOn, searchPlaces, usesMiles, type LngLat, type Mode, type Path, type Place, type Route } from './geo'
+import { along, distance, fetchGoogleRoute, fetchLongWay, fetchWays, fetchWhatIf, imaginedMetres, seaMetres, atSea, mapLinks, metresBetween, progressOn, searchPlaces, usesMiles, type LngLat, type Mode, type Path, type Place, type Route } from './geo'
 import { NowPlaying, StayForIt, TurnBanner } from './Drive'
 import { remember, type Memory } from './memories'
 import { MusicMap } from './MusicMap'
 import { carryOn, lineUp, planOf, retime, startOf } from './ride'
 import { ahead, announce, roadAt, songCue } from './turns'
 import { hush, say, wake } from './voice'
-import { Ways, type Way } from './Ways'
+import { countriesOn, Ways, type Way } from './Ways'
+import { GRAND, grandRoute, isGrand } from './trips/grand'
+import { settle, usePull } from './pull'
+import { canSail, fetchSail } from './sea/sail'
 import { arriveNotice, cancelNotice } from './notify'
 import { tripUrl } from './youtube'
 import { Welcome } from './Welcome'
@@ -23,6 +27,9 @@ import { BUILT_IN } from './keys'
 import { appleAvailable } from './map/apple'
 import { suggestVibe, VIBES, type VibeId } from './kinds'
 import { readLink, serviceOf, unread } from './links'
+import { loadYoutube } from './decks'
+import { add, merge, playsHere, sourceOf } from './mix'
+import { setScreen } from './screen'
 import { Home, type Saved } from './Home'
 import { listFiles } from './library'
 import type { Provider } from './map/types'
@@ -36,7 +43,7 @@ import { Road } from './Road'
 import { Settings } from './Settings'
 import { dayPart, useDark, useSetting, type Theme } from './settings'
 import { Cover, Modes, Trip } from './Trip'
-import { songsWord } from './words'
+import { arrival, many, songsWord } from './words'
 import type { SongBox } from './SongBoxes'
 import * as spotify from './spotify'
 import { syncNow, useSynced } from './synced'
@@ -51,6 +58,8 @@ const OFF_ROUTE = { drive: 60, walk: 40 }
 /** Close enough to say you are there. */
 const THERE = { drive: 45, walk: 25 }
 const SPOTIFY_EVERY_MS = 10_000
+/** This far from the road, nobody is about to drive it: the trip is for fun. */
+const ELSEWHERE_METRES = 100_000
 /** Google's traffic times go out of date. */
 const TRAFFIC_FRESH_MS = 15 * 60_000
 const native = Capacitor.isNativePlatform()
@@ -59,6 +68,15 @@ const native = Capacitor.isNativePlatform()
 interface SavedRoutes { key: string; ways: Record<Mode, Route[]>; pick: Record<Mode, number>; live?: boolean; made?: number; partial?: boolean }
 interface Fix { at: LngLat; accuracy: number; speed: number | null }
 type Sheet = 'music' | 'settings' | 'poster' | 'options' | 'songs' | null
+
+function oldMusic(): Music[] {
+  try {
+    const old = JSON.parse(localStorage.getItem('trip.music') ?? 'null')
+    return old ? [old] : []
+  } catch {
+    return []
+  }
+}
 
 export function App() {
   // The trip is remembered, so closing the app on the way doesn't lose it.
@@ -69,7 +87,9 @@ export function App() {
   const [mode, setMode] = useSetting<Mode>('trip.mode', 'drive')
   const [routes, setRoutes] = useSetting<SavedRoutes | null>('trip.ways', null)
   const [extraMin, setExtraMin] = useSetting('trip.extra', 0)
-  const [music, setMusic] = useSetting<Music | null>('trip.music', null)
+  /** The playlists chosen. Until there could be several, one was kept under another name. */
+  const [parts, setParts] = useSetting<Music[]>('trip.parts', oldMusic())
+  const music = useMemo(() => merge(parts), [parts])
   const [fill, setFill] = useSetting<FillMode>('trip.fill', 'fit')
   const [seed, setSeed] = useSetting('trip.seed', 1)
   const [hyper, setHyper] = useSetting('trip.hyper', false)
@@ -80,6 +100,11 @@ export function App() {
   /** Songs heard before the route was last redrawn, so each song keeps its colour. */
   const [shift, setShift] = useSetting('trip.shift', 0)
   const [there, setThere] = useSetting('trip.there', false)
+  /** On a "what if" trip, how far along the car is, 0 to 1: the music moves it. Null when the traveller is really going. */
+  const [ride, setRide] = useSetting<number | null>('trip.ride', null)
+  const pretend = ride !== null
+  /** The trip's sheet pulled down to its count and its button. */
+  const [low, setLow] = useState(false)
   const [voice, setVoice] = useSetting('voice', true)
   const [memories, setMemories] = useSetting<Memory[]>('memories', [])
   const [keeping, setKeeping] = useSetting('memories.on', true)
@@ -102,8 +127,7 @@ export function App() {
   const [vibe, setVibe] = useState<VibeId | null>(null)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [connected, setConnected] = useState(spotify.isConnected)
-  const [fix, setFix] = useState<Fix | null>(null)
-  const here = fix?.at ?? null
+  const [gps, setFix] = useState<Fix | null>(null)
   const [remote, setRemote] = useState<spotify.Playing | null>(null)
   const [looking, setLooking] = useState(false)
   /** Share of the route already travelled, 0 to 1. */
@@ -127,6 +151,22 @@ export function App() {
     setError(e instanceof TypeError ? 'You seem to be offline' : (e as Error).message)
     setConnected(spotify.isConnected())
   }, [])
+
+  // Several can be pasted at once, faster than the screen redraws, so the latest is kept at hand.
+  const chosen = useRef(parts)
+  chosen.current = parts
+  const choose = useCallback((next: Music[]) => {
+    chosen.current = next
+    setParts(next)
+    setGenre(null)
+    setError('')
+  }, [])
+  const setMusic = useCallback((next: Music | null) => choose(next ? [next] : []), [])
+  const addMusic = (next: Music): string => {
+    const { parts: together, note } = add(chosen.current, next, connected)
+    choose(together)
+    return note
+  }
 
   const onTrip = useRef(travelling)
   onTrip.current = travelling
@@ -152,13 +192,15 @@ export function App() {
     if (!link || native) return
     history.replaceState(null, '', location.pathname + location.search)
     setWelcomed(true)
-    void readLink(link).then((m) => { setMusic(m); setGenre(null) }, fail)
+    void readLink(link).then(setMusic, fail)
   }, [])
 
   useEffect(() => {
     spotify.listenForLogin(() => { setConnected(true); setSheet('music'); void syncNow(fail) }, fail)
     // Files live in their own storage, so the saved list may be out of date.
-    if (music?.kind === 'files') void listFiles().then((tracks) => setMusic(tracks.length ? { ...music, tracks } : null), () => {})
+    if (parts.some((p) => p.kind === 'files')) {
+      void listFiles().then((tracks) => setParts((all) => all.flatMap((p) => (p.kind !== 'files' ? p : tracks.length ? { ...p, tracks } : []))), () => {})
+    }
     // Start from where the traveller is. The phone app asks once; a website is only asked about if it was already allowed.
     if (!travelling && (!from || from.name === HERE)) {
       void (native ? Promise.resolve(true) : navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state === 'granted', () => false) ?? Promise.resolve(false)).then(
@@ -181,9 +223,12 @@ export function App() {
   // After a sync, the chosen playlist picks up its new songs.
   const { library } = useSynced(connected, fail)
   useEffect(() => {
-    if (music?.kind !== 'spotify') return
-    const list = library?.lists.find((l) => l.name === music.name)
-    if (list?.tracks.length && list.tracks.map((t) => t.id).join() !== music.tracks.map((t) => t.id).join()) setMusic({ ...music, tracks: list.tracks })
+    const ids = (tracks: Track[]) => tracks.map((t) => t.id).join()
+    const next = parts.map((p) => {
+      const list = p.kind === 'spotify' && library?.lists.find((l) => l.name === p.name)
+      return list && list.tracks.length && ids(list.tracks) !== ids(p.tracks) ? { ...p, tracks: list.tracks } : p
+    })
+    if (next.some((p, i) => p !== parts[i])) setParts(next)
   }, [library])
 
   // Android's back button closes what is open, then steps out of the trip, then leaves.
@@ -209,6 +254,25 @@ export function App() {
     scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' })
   }
 
+  /** The ready-made trip. Its road is in the app, so nothing has to be asked. */
+  async function goGrand() {
+    const { from: start, to: end } = GRAND
+    try {
+      const grand = await grandRoute()
+      setTyping(null)
+      setPlaceVibe(null)
+      setCamera('overview')
+      setFrom(start)
+      setMode('drive')
+      setExtraMin(0)
+      setRoutes({ key: `${start.at}|${end.at}|${google ? 'google' : 'open'}`, ways: { walk: [], drive: [grand] }, pick: { walk: 0, drive: 0 }, made: Date.now() })
+      setTo(end)
+      scrollTo({ top: 0 })
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   // With Google chosen, the trip is timed with Google's traffic.
   const google = provider === 'google' ? keys.google : ''
   const key = from && to ? `${from.at}|${to.at}|${google ? 'google' : 'open'}` : ''
@@ -232,12 +296,24 @@ export function App() {
       }
       return fetchWays(m, from!.at, to!.at, abort.signal)
     }
-    Promise.all([measure('walk'), measure('drive')])
-      .then(([walk, drive]) => {
+    Promise.allSettled([measure('walk'), measure('drive')])
+      .then(async (asked) => {
+        const [walk, drive] = asked.map((a) => (a.status === 'fulfilled' ? a.value : []))
+        // One of them may be too much to ask, such as walking across a continent. The other still counts.
+        const refused = asked.find((a) => a.status === 'rejected')
+        if (refused && !walk.length && !drive.length) throw refused.reason
+        // No road? Then it is a trip that can't happen, and those are allowed too.
+        if (!walk.length && !drive.length) {
+          const road = await fetchWhatIf(from!.at, to!.at, abort.signal)
+          // Real roads all the way beat a ship. An imagined one comes second to it.
+          const ship = road.imagined ? await fetchSail(from!.at, to!.at, abort.signal).catch(() => null) : null
+          drive.push(...(ship ? [ship] : []), road)
+        }
+        if (isGrand(from!.at, to!.at)) drive.push(await grandRoute())
+        if (abort.signal.aborted) return
         setRoutes({ key, ways: { walk, drive }, pick: { walk: 0, drive: 0 }, live, made: Date.now() })
         if (google && !live) setNotice({ text: 'Google couldn’t give directions for this key, so times are without traffic' })
-        if (!walk.length && !drive.length) setError('There is no road or path between these places')
-        else if (!drive.length) setMode('walk')
+        if (!drive.length) setMode('walk')
         else if (!walk.length) setMode('drive')
       })
       .catch((e) => !abort.signal.aborted && fail(e))
@@ -257,12 +333,16 @@ export function App() {
     () => (music?.kind === 'files' ? [...new Set(music.tracks.flatMap((t) => t.genre ?? []))].sort() : []),
     [music],
   )
+  /** Ri Maps plays it itself. Otherwise Spotify does what it is told, or the service just opens. */
+  const inside = playsHere(music)
   const tracks = useMemo(() => {
-    const matching = music?.tracks.filter((t) => t.genre === genre) ?? []
-    return genre && matching.length ? matching : (music?.tracks ?? [])
-  }, [music, genre])
+    const all = (music?.tracks ?? []).filter((t) => !inside || !t.away)
+    const matching = genre ? all.filter((t) => t.genre === genre) : []
+    return matching.length ? matching : all
+  }, [music, genre, inside])
   // Another service plays its list from the top, in its own order, so the trip counts it that way too.
-  const order: FillMode = music?.kind === 'link' ? 'order' : fill
+  const theirs = !!music && !inside && (music.kind === 'link' || (music.kind === 'spotify' && !connected))
+  const order: FillMode = theirs ? 'order' : fill
   const plan = useMemo(
     () => (!tripMs ? null : travelling && line?.length ? planOf(line, tripMs) : tracks.length ? planTrip(tracks, tripMs, order, seed) : null),
     [tracks, tripMs, order, seed, travelling, line],
@@ -276,13 +356,40 @@ export function App() {
     return plan.songs.slice(0, -1).map((s) => (end += s.ms) / tripMs)
   }, [plan, count, tripMs])
   const path = useMemo(() => (route ? along(route.line) : null), [route])
+  const unreal = !!route && !!(route.imagined || route.stops || route.sea)
+  const fix = useMemo<Fix | null>(
+    () => (ride !== null && travelling ? path && route && { at: path.at(ride), accuracy: 5, speed: route.metres / (route.ms / 1000) } : gps),
+    [ride, travelling, path, route, gps],
+  )
+  const here = fix?.at ?? null
 
+  const head = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const planning = to !== null && !travelling
+  const onYoutube = inside && tracks.some((t) => sourceOf(t) === 'youtube')
+  // Its player is fetched before Play is tapped. If that fails, Play says so.
+  useEffect(() => {
+    if (planning && onYoutube) loadYoutube().catch(() => {})
+  }, [planning, onYoutube])
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    player.onTrouble = (text) => {
+      setNotice({ text })
+      clearTimeout(timer)
+      timer = setTimeout(() => setNotice((n) => (n?.text === text ? null : n)), 6000)
+    }
+    return () => clearTimeout(timer)
+  }, [])
   const wide = innerWidth >= 860
   const room = wide ? 12 : innerHeight < 700 ? 6 : 8
   const boxed = useMemo(() => pickSongs(count, breaks, room), [count, breaks, room])
   const boxedCuts = useMemo(() => boxed.filter((i) => i > 0).map((i) => i - 1), [boxed])
-  const stops = useStops(path, cuts, [to?.name ?? '', from?.name ?? ''], planning ? boxedCuts : undefined)
+  const looked = useStops(route?.stops ? null : path, cuts, [to?.name ?? '', from?.name ?? ''], planning ? boxedCuts : undefined)
+  // A ready-made trip brings its own places.
+  const stops = useMemo(
+    () => route?.stops?.slice(1, -1).map((s) => ({ name: s.name, at: s.at, song: cuts.filter((c) => c <= s.at).length })) ?? looked,
+    [route, cuts, looked],
+  )
 
   const countFor = (m: Mode) => {
     if (m === mode && route) return count
@@ -308,6 +415,7 @@ export function App() {
     if (there) return
     setCamera('follow')
     let over = false
+    let first = true
     let watch: Promise<string> | undefined
     let again: ReturnType<typeof setTimeout> | undefined
     const stop = () => void watch?.then((id) => Geolocation.clearWatch({ id })).catch(() => {})
@@ -325,12 +433,18 @@ export function App() {
       // Without an interval Android only reports as often as the timeout.
       watch = Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 30_000, interval: 1000, minimumUpdateInterval: 1000 }, (pos, err) => {
         if (over) return
+        const road = roadNow.current
+        if (pos && first && road && progressOn(road, [pos.coords.longitude, pos.coords.latitude]).offMetres > ELSEWHERE_METRES) {
+          setRide(0)
+          return setNotice({ text: 'You’re nowhere near this road, so this is a what-if trip. The car moves with your music' })
+        }
+        first = false
         if (pos) setFix({ at: [pos.coords.longitude, pos.coords.latitude], accuracy: pos.coords.accuracy, speed: pos.coords.speed })
         else if (err) lost(String(err.code ?? ''))
       })
       watch.catch((e) => lost(String(e?.code ?? '')))
     }
-    follow()
+    if (!pretend) follow()
     // The lock is dropped whenever another app comes to the front, Spotify included.
     let lock: WakeLockSentinel | undefined
     const stayAwake = () => {
@@ -345,11 +459,16 @@ export function App() {
       document.removeEventListener('visibilitychange', stayAwake)
       void lock?.release()
     }
-  }, [travelling, there])
+  }, [travelling, there, pretend])
 
+  const roadNow = useRef<LngLat[] | null>(null)
+  roadNow.current = route?.line ?? null
   const doneNow = useRef(done)
   doneNow.current = done
-  const position = useMemo(() => (here && route ? progressOn(route.line, here, travelling && doneNow.current > 0 ? doneNow.current : undefined) : null), [here, route])
+  const position = useMemo(
+    () => (ride !== null && travelling ? { fraction: ride, offMetres: 0 } : here && route ? progressOn(route.line, here, travelling && doneNow.current > 0 ? doneNow.current : undefined) : null),
+    [here, route, ride, travelling],
+  )
   const onRoute = position !== null && position.offMetres <= OFF_ROUTE[mode]
   useEffect(() => {
     if (travelling && position && onRoute) setDone(position.fraction) // off the route, keep the last count
@@ -357,13 +476,16 @@ export function App() {
 
   const arrived = travelling && there
   const elapsed = tripMs * done
+  // Songs that come with a player to look at, and which one is on now
+  const filmed = tracks.some((t) => sourceOf(t) !== 'file')
+  const nowSource = inside && line?.[playing.index] ? sourceOf(line[playing.index]) : null
   const roadSong = travelling && plan?.songs.length ? songAt(plan, elapsed) : -1
   // What is really playing decides, wherever the app can know it. Otherwise it goes by the road.
   const heard = useMemo(() => {
-    if (music?.kind === 'files') return playing.index
+    if (inside) return playing.index
     if (music?.kind !== 'spotify' || !remote || !line) return -1
     return line.reduce((best, s, i) => (s.id === remote.id && (best < 0 || Math.abs(i - roadSong) < Math.abs(best - roadSong)) ? i : best), -1)
-  }, [music?.kind, playing.index, remote?.id, line])
+  }, [inside, music?.kind, playing.index, remote?.id, line])
   const current = travelling && heard >= 0 ? heard : roadSong
   const colours = useMemo(() => roadColours(count, travelling ? current : -1, shift), [count, travelling, current, shift])
   const songStart = current > 0 ? (cuts[current - 1] ?? done) : 0
@@ -373,11 +495,23 @@ export function App() {
 
   // A song that starts early or late moves the ones after it along the road.
   useEffect(() => {
-    if (!travelling || there || !line || heard < 1 || !fix) return
+    if (!travelling || there || !line || !fix) return
+    if (pretend) {
+      // Skipping a song takes the car to where the next one starts.
+      const start = heard < 0 ? ride : Math.min(1, startOf(line, heard) / tripMs)
+      if (Math.abs(start - ride) * tripMs > 4000) setRide(start)
+      if (inside && heard >= 0 && line.length - heard < 4) {
+        const longer = lineUp(line, tracks)
+        player.renumber(longer, heard)
+        setLine(longer)
+      }
+      return
+    }
+    if (heard < 1) return
     // It may have been playing for a while, if the app was in the background when it began.
     const began = elapsed - (remote && line[heard] ? Math.max(0, (line[heard].full ?? line[heard].ms) - remote.left + Date.now() - remote.read) : 0)
     let next = Math.abs(startOf(line, heard) - began) > 4000 ? retime(line, heard, began) : line
-    if (music?.kind === 'files' && line.length - heard < 4) {
+    if (inside && line.length - heard < 4) {
       next = lineUp(next, tracks)
       player.renumber(next, heard)
     }
@@ -396,7 +530,7 @@ export function App() {
   const keepStretch = (until: number) => {
     const s = stretch.current
     stretch.current = null
-    if (!s || !keeping || (until - s.at) * s.path.metres < 60) return
+    if (!s || !keeping || pretend || (until - s.at) * s.path.metres < 60) return
     setMemories((all) => remember(all, {
       title: s.song.title, artist: s.song.artist, image: s.song.image, colour: s.colour,
       street: roadAt(s.route.turns ?? [], ((s.at + until) / 2) * s.path.metres), line: s.path.slice(s.at, until),
@@ -460,23 +594,38 @@ export function App() {
     }
   }, [there, remote])
   const songLeft = useCallback(
-    () => (music?.kind === 'files' ? player.left() : remote?.playing ? remote.left - (Date.now() - remote.read) : null),
-    [music?.kind, remote],
+    () => (inside ? player.left() : remote?.playing ? remote.left - (Date.now() - remote.read) : null),
+    [inside, remote],
   )
   const command = (work: () => Promise<unknown>) => void work().then(() => setTimeout(() => void listen(), 500), fail)
-  const controls = music?.kind === 'files' && playing.index >= 0
+  const controls = inside && playing.index >= 0
     ? { toggle: player.toggle, next: () => void player.go(playing.index + 1).catch(fail), back: () => void player.go(Math.max(0, playing.index - 1)).catch(fail) }
     : music?.kind === 'spotify' && remote
       ? { toggle: () => command(remote.playing ? spotify.control.pause : spotify.control.play), next: () => command(spotify.control.next), back: () => command(spotify.control.previous) }
       : null
-  const isPlaying = music?.kind === 'files' ? playing.playing : !!remote?.playing
+  const isPlaying = inside ? playing.playing : !!remote?.playing
+
+  // On a what-if trip the music is the engine: the car goes while it plays, and waits when it is paused.
+  const engine = useRef({ stopped: false, tripMs })
+  engine.current = { stopped: !!controls && !isPlaying, tripMs }
+  useEffect(() => {
+    if (!travelling || there || !pretend) return
+    let last = Date.now()
+    const timer = setInterval(() => {
+      const passed = Date.now() - last
+      last += passed
+      const { stopped, tripMs: whole } = engine.current
+      if (!stopped && whole) setRide((at) => (at === null ? at : Math.min(1, at + passed / whole)))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [travelling, there, pretend])
 
   // A new route from here: because of a wrong turn, or to hear more.
   const moment = useRef({ line, current, elapsed, plan, share, travelling, there })
   moment.current = { line, current, elapsed, plan, share, travelling, there }
   const redrawn = useRef<{ busy: boolean; at: number; off: number; where: LngLat | null; tries: number }>({ busy: false, at: 0, off: 0, where: null, tries: 0 })
   async function reroute(longer: boolean) {
-    if (redrawn.current.busy || !fix || !to) return
+    if (redrawn.current.busy || !fix || !to || pretend) return
     redrawn.current.busy = true
     redrawn.current.at = Date.now()
     redrawn.current.where = fix.at
@@ -494,7 +643,7 @@ export function App() {
       }
       const before = now.plan ? now.plan.songs.length - Math.max(0, now.current) : 0
       const songs = now.line && now.current >= 0
-        ? lineUp(carryOn(now.line, now.current, startOf(now.line, now.current + 1) - now.elapsed), music?.kind === 'files' ? tracks : [])
+        ? lineUp(carryOn(now.line, now.current, startOf(now.line, now.current + 1) - now.elapsed), inside ? tracks : [])
         : null
       const ways: Record<Mode, Route[]> = { walk: [], drive: [] }
       ways[mode] = [next]
@@ -546,6 +695,19 @@ export function App() {
     }
     setLooking(false)
   }
+  async function goBySea() {
+    if (!from || !to) return
+    setLooking(true)
+    setError('')
+    try {
+      const ship = await fetchSail(from.at, to.at, AbortSignal.timeout(30_000))
+      if (!ship) setNotice({ text: 'No ship goes between these places' })
+      else setRoutes((r) => (r?.key === key ? { ...r, ways: { ...r.ways, drive: [...r.ways.drive, ship] }, pick: { ...r.pick, drive: r.ways.drive.length } } : r))
+    } catch (e) {
+      fail(e)
+    }
+    setLooking(false)
+  }
   const choices = useMemo<Way[]>(
     () => (planning ? ways : []).map((r, i) => {
       const ms = Math.max(60_000, r.ms + extraMin * 60_000)
@@ -560,6 +722,10 @@ export function App() {
   const note =
     travelling && here && !onRoute ? (looking ? 'Finding a new route' : 'Off the route, so the count is paused')
     : hyper && route ? (travelling ? milestone(done) : breaks.length ? `${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'} on the way` : 'Hyper road trip')
+    : travelling && pretend ? (atSea(route, done) ? 'At sea: the ship moves with your music' : 'What-if trip: the car moves with your music')
+    : route?.ports ? `Sail ${distance(seaMetres(route))} from ${route.ports[0]} to ${route.ports[1]}`
+    : route?.stops ? `${countriesOn(route)} countries, just for fun. Some of these borders are closed or unsafe`
+    : route?.imagined ? `What if: ${distance(imaginedMetres(route))} of this has no road`
     : liveTraffic && !travelling ? 'With today’s traffic'
     : ''
 
@@ -575,16 +741,24 @@ export function App() {
   }, [card, travelling])
   const live = travelling && card !== null
   useEffect(() => {
-    if (!live) return
-    tripCard.start(card!, path!)
-    return () => tripCard.end()
-  }, [live, path])
+    if (live) tripCard.start(card!, path!, route!.turns ?? [], pretend, () => setNotice({ text: 'To see your trip in the Dynamic Island and on the lock screen, turn on Live Activities for Ri Maps in Settings' }))
+  }, [live, path, pretend])
+  // Apart from the above: a new route goes on in the same live trip, because iOS allows no new one in the background.
+  useEffect(() => {
+    if (live) return () => tripCard.end()
+  }, [live])
+  // The phone can't follow a car that isn't there, so it is told, every quarter of a minute.
+  const nudge = ride === null ? -1 : Math.floor((ride * tripMs) / 15_000)
+  useEffect(() => {
+    if (live && ride !== null) tripCard.moved(ride)
+  }, [live, nudge])
   useEffect(() => {
     if (live && heard >= 0) tripCard.playing(heard)
   }, [live, heard])
 
   async function go() {
-    void arriveNotice(to!.name, tripMs)
+    setRide(unreal ? 0 : null)
+    if (!unreal) void arriveNotice(to!.name, tripMs)
     setError('')
     setNotice(null)
     journey.stop()
@@ -606,14 +780,14 @@ export function App() {
     if (!music) return
     // A playlist the app can't read plays as it is, and the trip keeps counting here.
     const blind = unread(music)
-    if (music.kind === 'link' || (blind && !(music.uri && connected))) return void window.open(music.url, '_blank')
+    if (theirs || (blind && !(music.uri && connected))) return void window.open(music.url, '_blank')
     if (!blind && !plan) return
-    // YouTube is handed exactly the songs that fit, and plays them itself.
-    if (music.kind === 'youtube' && !blind) return void window.open(tripUrl(plan!.songs.slice(index)), '_blank')
+    // Outside a website, YouTube is handed exactly the songs that fit, and plays them itself.
+    if (music.kind === 'youtube' && !blind && !inside) return void window.open(tripUrl(plan!.songs.slice(index)), '_blank')
     bump()
     setError('')
     try {
-      if (music.kind === 'files') await player.start(songs ?? plan!.songs, index)
+      if (inside) await player.start(songs ?? plan!.songs, index)
       else {
         setBusy('Starting Spotify')
         const speaker = blind ? await spotify.playContext(music.uri!) : await spotify.playOnSpotify(tripName, (songs ?? plan!.songs).slice(index))
@@ -665,6 +839,7 @@ export function App() {
     keepStretch(share)
     player.stop()
     setTravelling(false)
+    setRide(null)
     setThere(false)
     setLine(null)
     setShift(0)
@@ -673,10 +848,22 @@ export function App() {
     if (arrived) setTo(null)
   }
 
-  const stage = travelling && route ? 'travel' : planning ? 'plan' : musicMap ? 'memories' : 'ask'
+  // The sheet follows the finger: down to just the count and the button, up again, and once more for all the songs.
+  const narrow = innerWidth < 860
+  usePull(panel, {
+    on: planning && narrow, ways: low ? ['up'] : ['up', 'down'],
+    onPull: (way) => (way === 'down' ? setLow(true) : low ? setLow(false) : setSheet('songs')),
+  })
+  function toggleSheet() {
+    const from = panel.current!.getBoundingClientRect().top
+    flushSync(() => setLow(!low))
+    settle(panel.current!, from)
+  }
+  // A trip across the world needs the whole screen to be seen, so its sheet starts out low.
+  const vast = planning && narrow && !!route && route.metres > 7_000_000
+  useEffect(() => setLow(vast), [vast, key])
 
-  const head = useRef<HTMLElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+  const stage = travelling && route ? 'travel' : planning ? 'plan' : musicMap ? 'memories' : 'ask'
 
   // The sheet glides from where it was to where it goes next, and what is new on it follows.
   const searching = stage === 'ask' && typing !== null
@@ -774,13 +961,13 @@ export function App() {
 
   return (
     <main
-      data-stage={stage} data-searching={searching || undefined} data-part={part} data-provider={provider} data-hyper={hyper || undefined}
+      data-stage={stage} data-searching={searching || undefined} data-part={part} data-provider={provider} data-hyper={hyper || undefined} data-low={low || undefined}
       style={panelTop !== undefined ? ({ '--under': `${Math.max(0, innerHeight - panelTop)}px` } as CSSProperties) : undefined}
     >
       {!welcomed && <Welcome onDone={() => setWelcomed(true)} onLocate={() => void locate()} onMusic={openMusic} />}
       <TripMap
         provider={provider} providerKey={provider === 'google' || provider === 'yandex' ? keys[provider] : ''} traffic={showTraffic}
-        path={path} from={from?.at ?? null} mine={from?.name === HERE} to={to?.at ?? null} here={position && onRoute && path ? path.at(position.fraction) : here} done={done} speed={fix?.speed ?? 0} home={home}
+        path={path} imagined={route?.imagined} sea={route?.sea} from={from?.at ?? null} mine={from?.name === HERE} to={to?.at ?? null} here={position && onRoute && path ? path.at(position.fraction) : here} done={done} speed={fix?.speed ?? 0} home={home}
         memories={stage === 'memories' ? { list: memories, chosen: memory, onChoose: setMemory } : null} cuts={cuts} colours={colours} breaks={breaks}
         theme={mapTheme} trip={trip} traveller={traveller} walking={mode === 'walk'} camera={camera} onCamera={setCamera}
         onTraveller={() => setSheet('settings')} onFault={setFault}
@@ -803,7 +990,7 @@ export function App() {
         {stage === 'travel' && !arrived && (
           <>
             <button className="round" aria-label="Spoken directions" aria-pressed={voice} onClick={() => { setVoice(!voice); if (voice) hush(); else { wake(); say('Spoken directions on') } }}>{voice ? <Volume2 size={21} aria-hidden /> : <VolumeX size={21} aria-hidden />}</button>
-            <button className="round" aria-label="Take the long way, for more songs" disabled={looking || !fix} onClick={() => void reroute(true)}><RouteIcon size={21} aria-hidden /></button>
+            <button className="round" aria-label="Take the long way, for more songs" disabled={looking || !fix || pretend} onClick={() => void reroute(true)}><RouteIcon size={21} aria-hidden /></button>
           </>
         )}
         {camera === 'free' && (path || from) && !flying && stage !== 'travel' && stage !== 'memories' && (
@@ -815,7 +1002,7 @@ export function App() {
       )}
       {stage === 'travel' && camera === 'free' && <button className="recentre" onClick={() => setCamera('follow')}><Navigation size={16} fill="currentColor" aria-hidden />Re-centre</button>}
       {stage === 'travel' && !arrived && fix?.speed != null && fix.speed >= 0 && mode === 'drive' && (
-        <p className="speed" aria-label="Your speed"><b>{Math.round(fix.speed * (usesMiles ? 2.237 : 3.6))}</b>{usesMiles ? 'mph' : 'km/h'}</p>
+        <p className="speed" aria-label="Your speed"><b>{Math.round(fix.speed * (atSea(route, done) ? 1.944 : usesMiles ? 2.237 : 3.6))}</b>{atSea(route, done) ? 'knots' : usesMiles ? 'mph' : 'km/h'}</p>
       )}
 
       {stage === 'ask' && (
@@ -832,6 +1019,8 @@ export function App() {
         // A tap would close the search first, and slide the thing being tapped away from under the finger.
         onMouseDown={(e) => { if (searching && (e.target as Element).closest('button')) e.preventDefault() }}
       >
+        {stage === 'plan' && <button className="grab" aria-label={low ? 'Show the whole trip' : 'Make room for the map'} aria-expanded={!low} onClick={toggleSheet} />}
+        {stage === 'travel' && <button className="grab" aria-label="Show more or less" onClick={() => scrollTo({ top: scrollY > 40 ? 0 : innerHeight * 0.55, behavior: calm() ? 'auto' : 'smooth' })} />}
         {/* First, so that what went wrong is seen without scrolling. */}
         {error && <p className="banner banner--bad" role="alert">{error}</p>}
         {fault && stage !== 'travel' && <p className="banner banner--bad" role="alert">{fault}. Showing the Ri map</p>}
@@ -841,9 +1030,9 @@ export function App() {
           <Home
             from={from} near={from?.at ?? home} mode={mode} saved={saved} recents={recents} music={music} connected={connected}
             onFrom={setFrom} onLocate={() => void locate()} onPick={goTo}
-            onMusic={(m) => { setMusic(m); setGenre(null); setError('') }} onOpenMusic={openMusic} onError={fail}
+            onMusic={setMusic} onAdd={addMusic} onOpenMusic={openMusic} onError={fail}
             typing={searching ? typing : null} onClose={() => { (document.activeElement as HTMLElement | null)?.blur(); setTyping(null) }}
-            memories={memories} onMusicMap={() => { setMemory(0); setMusicMap(true) }}
+            memories={memories} onMusicMap={() => { setMemory(0); setMusicMap(true) }} onGrand={() => void goGrand()}
           />
         )}
         {stage === 'memories' && (
@@ -856,7 +1045,7 @@ export function App() {
           to={to} arrived={arrived} songs={route ? count : 0} cuts={cuts} meta={meta}
           estimate={planning && !!route && !plan} arrive={route ? Date.now() + tripMs : null} note={note} traveller={traveller}
         />}
-        {stage === 'plan' && route && <Ways ways={choices} pick={pick} onPick={(i) => setRoutes((r) => r && { ...r, pick: { ...r.pick, [mode]: i } })} onLonger={ways.length < 2 && !google ? () => void findLonger() : null} looking={looking} />}
+        {stage === 'plan' && route && <Ways ways={choices} pick={pick} onPick={(i) => setRoutes((r) => r && { ...r, pick: { ...r.pick, [mode]: i } })} onLonger={ways.length < 2 && !google && !unreal && route.metres < 3_000_000 ? () => void findLonger() : null} onSail={mode === 'drive' && from && !ways.some((w) => w.sea) && canSail(from.at, to!.at) ? () => void goBySea() : null} looking={looking} />}
         <p className="sr" role="status">{route && !arrived ? `${count - passed} ${songsWord(count - passed)} to ${to!.name}, ${meta}` : arrived ? 'You have arrived' : busy}</p>
 
 
@@ -873,7 +1062,7 @@ export function App() {
               {flying
                 ? <button className="button primary" onClick={fly}>Stop the preview</button>
                 : plan
-                  ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />{music?.kind === 'youtube' ? `Get my trip playlist · ${count}` : music?.kind === 'link' ? `Start in ${serviceOf(music)} · ${count}` : `Play ${count} ${songsWord(count)}`}</button>
+                  ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />{!inside && music?.kind === 'youtube' ? `Get my trip playlist · ${many(count)}` : theirs ? `Start in ${serviceOf(music)} · ${many(count)}` : `Play ${many(count)} ${songsWord(count)}`}</button>
                   : music && unread(music)
                     ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />Start with {serviceOf(music)}</button>
                     : <button className="button primary" onClick={openMusic}>{connected ? 'Choose a playlist' : 'Paste a playlist'}</button>}
@@ -882,7 +1071,7 @@ export function App() {
             {plan
               ? (
                 <div className="trip-links">
-                  <button className="text-button" onClick={() => setSheet('songs')}><ListMusic size={17} aria-hidden />{count === 1 ? 'See the song' : `All ${count} songs`}</button>
+                  <button className="text-button" onClick={() => setSheet('songs')}><ListMusic size={17} aria-hidden />{count === 1 ? 'See the song' : `All ${many(count)} songs`}</button>
                   <button className="text-button" onClick={() => setSheet('poster')}><ImageIcon size={17} aria-hidden />Poster</button>
                 </div>
               )
@@ -890,7 +1079,9 @@ export function App() {
           </>
         )}
 
-        {arrived && music && <StayForIt song={songNow} music={music} left={songLeft} onStop={() => (music.kind === 'files' ? player.stop() : command(spotify.control.pause))} />}
+        {/* One place in the page through the whole trip: moved, the player would start its song again. */}
+        {travelling && inside && playing.index >= 0 && filmed && <div className="screen" ref={setScreen} hidden={!nowSource || nowSource === 'file'} />}
+        {arrived && music && <StayForIt song={songNow} music={music} left={songLeft} onStop={() => (inside ? player.stop() : command(spotify.control.pause))} />}
         {arrived && <button className="button primary" onClick={endTrip}>Done</button>}
         {stage === 'travel' && !arrived && route && (
           <>
@@ -904,11 +1095,11 @@ export function App() {
             <div className="drive-foot">
               <p>
                 <strong>{duration(tripMs - elapsed)}</strong>
-                <span>{distance(route.metres * (1 - done))}, {count - passed} {songsWord(count - passed)}, {new Date(Date.now() + tripMs - elapsed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                <span>{distance(route.metres * (1 - done))}, {many(count - passed)} {songsWord(count - passed)}, {arrival(Date.now() + tripMs - elapsed)}</span>
               </p>
               {music && !controls && !notice && (unread(music)
                 ? <button className="button" disabled={!!busy} onClick={() => void playFrom(0)}>Open {serviceOf(music)}</button>
-                : plan && <button className="button" disabled={!!busy} onClick={() => void playFrom(Math.max(0, current))}>{music.kind === 'youtube' || music.kind === 'link' ? `Open ${serviceOf(music)}` : 'Play'}</button>)}
+                : plan && <button className="button" disabled={!!busy} onClick={() => void playFrom(Math.max(0, current))}>{!inside && (theirs || music.kind === 'youtube') ? `Open ${serviceOf(music)}` : 'Play'}</button>)}
               <button className="button end" onClick={endTrip}>End</button>
             </div>
             {note && <p className="trip-note">{note}</p>}
@@ -935,10 +1126,18 @@ export function App() {
         )}
       </div>
 
-      <Dialog open={sheet === 'songs' && planning} title={plan ? `${count} ${songsWord(count)} to ${to?.name}` : 'On the way'} onClose={() => setSheet((s) => (s === 'songs' ? null : s))}>
+      <Dialog open={sheet === 'songs' && planning} title={plan ? `${many(count)} ${songsWord(count)} to ${to?.name}` : 'On the way'} onClose={() => setSheet((s) => (s === 'songs' ? null : s))}>
         {plan ? (
           <>
             <p className="hint">{[arrivalNote(plan), plan.repeats && 'songs repeat, because your music is shorter than the trip', breaks.length > 0 && 'break time isn’t counted'].filter(Boolean).join('; ')}</p>
+            {route?.stops && (
+              <details className="countries">
+                <summary>{countriesOn(route)} countries on the way</summary>
+                <ol className="stops">
+                  {route.stops.filter((s, i, all) => all.findIndex((x) => x.country === s.country) === i).map((s) => <li key={s.country}><span>{s.country}</span><b>song {many(cuts.filter((c) => c <= s.at).length + 1)}</b></li>)}
+                </ol>
+              </details>
+            )}
             <Road plan={plan} colours={colours} stops={stops} breaks={breaks} current={-1} within={0} playing={false} traveller={traveller} />
           </>
         ) : (
@@ -967,7 +1166,7 @@ export function App() {
               {genres.map((g) => <button key={g} className="chip" aria-pressed={genre === g} onClick={() => setGenre(g)}>{g}</button>)}
             </div>
           )}
-          {plan && music?.kind !== 'link' && (
+          {plan && !theirs && (
             <Line label="Song order" hint={fill === 'fit' ? 'Mixed so the last song ends as you arrive' : 'As in your playlist'}>
               {fill === 'fit' && <button className="chip" onClick={() => setSeed(seed + 1)}>Shuffle</button>}
               <button className="chip" onClick={() => setFill(fill === 'fit' ? 'order' : 'fit')}>{fill === 'fit' ? 'Keep order' : 'Fit the trip'}</button>
@@ -990,7 +1189,8 @@ export function App() {
               <Line label="This trip">
                 {!calm() && provider === 'ri' && <button className="chip" onClick={() => { setSheet(null); fly() }}>Preview flight</button>}
                 {!routes?.live && <button className="chip" onClick={() => setSheet('poster')}>Poster</button>}
-                {plan && music?.kind === 'spotify' && <button className="chip" disabled={!!busy} onClick={() => { setSheet(null); void saveToSpotify() }}>Save to Spotify</button>}
+                {plan && connected && music?.kind === 'spotify' && <button className="chip" disabled={!!busy} onClick={() => { setSheet(null); void saveToSpotify() }}>Save to Spotify</button>}
+                {plan && onYoutube && plan.songs.every((t) => sourceOf(t) === 'youtube') && <a className="chip" href={tripUrl(plan.songs)} target="_blank" rel="noreferrer">Songs in YouTube</a>}
                 {!plan && <button className="chip" onClick={() => { setSheet(null); void go() }}>Go without music</button>}
               </Line>
               <Line label={`Save ${to.name} as`}>
@@ -1008,10 +1208,11 @@ export function App() {
       </Dialog>
 
       <MusicPicker
-        open={sheet === 'music'} music={music} mix={hyper} vibe={vibe} onVibe={setVibe} connected={connected}
-        onDisconnect={() => { setConnected(false); if (music?.kind === 'spotify') setMusic(null) }}
+        open={sheet === 'music'} music={music} parts={parts} mix={hyper} vibe={vibe} onVibe={setVibe} connected={connected}
+        onDisconnect={() => { setConnected(false); choose(parts.filter((p) => p.kind !== 'spotify')) }}
         onError={fail}
-        onClose={() => setSheet((s) => (s === 'music' ? null : s))} onPick={(m) => { setMusic(m); setGenre(null) }}
+        onClose={() => setSheet((s) => (s === 'music' ? null : s))} onPick={setMusic} onAdd={addMusic}
+        onRemove={(p) => choose(chosen.current.filter((x) => x !== p))}
       />
       <Settings
         open={sheet === 'settings'} onClose={() => setSheet((s) => (s === 'settings' ? null : s))}

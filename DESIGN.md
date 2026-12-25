@@ -33,8 +33,13 @@ Hyper road trip swaps the main button to rust `#8c3f1d`.
   sheet with search, the starting place, nearby chips, your music and your places.
 - **Trip.** From and Destination on the map. Below: the song count with time and arrival, the ways there with the covers
   each one takes, the music, one play button. Each song's cover sits by its own stretch of road.
+- **The trip's sheet.** Pull it down for the map, leaving the count and the button. Pull it up for everything, and once more for all the songs. A trip across the world opens with it down.
+- **At sea.** The lane is dashed like a ferry line, a small ship with a wake takes the car's place, and speed is in knots.
+- **What if.** Where no road exists the line is dashed, and the note says how much of the way that is.
 - **Travelling.** The map fills the screen. On top, the next turn and where it falls in the music, turning the song's colour
   when it is time. Below, the song with its controls and the turn marked on its bar, then time left and End.
+- **Playing in the page.** On the website, YouTube's and SoundCloud's own players sit above the song, in full view and never covered.
+- **Dynamic Island.** The next turn on the left once it is near, the songs to go in brass on the right. Opened: the turn and its road, the song with its colour, the arrival time and the road.
 - **Arrived.** The song may play to its end, with its time left.
 - **Music map.** Streets in the colours of the songs that played there. Stored on the device only.
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, FolderPlus, Heart, ListMusic, Music2, RefreshCw, SquarePlay } from 'lucide-react'
+import { Check, FolderPlus, Heart, ListMusic, Music2, RefreshCw, SquarePlay, X } from 'lucide-react'
 import { Dialog } from './Dialog'
-import { mixTracks, type Track } from './engine'
+import type { Track } from './engine'
 import { VIBES, type VibeId } from './kinds'
 import { addFiles, clearFiles, listFiles } from './library'
 import { songsWord } from './words'
@@ -9,11 +9,12 @@ import * as spotify from './spotify'
 import { ago, syncNow, useSynced } from './synced'
 import { serviceOf, unread } from './links'
 import { PasteLink } from './PasteLink'
+import { Cover } from './Trip'
 import * as youtube from './youtube'
 
 export interface Music {
-  /** `link`: another service, which plays it in its own app or page. */
-  kind: 'spotify' | 'files' | 'youtube' | 'link'
+  /** `link`: another service. `mix`: playlists from several places. */
+  kind: 'spotify' | 'files' | 'youtube' | 'link' | 'mix'
   /** Whose it is, for a `link`. */
   service?: string
   name: string
@@ -28,7 +29,9 @@ export interface Music {
 interface Props {
   open: boolean
   music: Music | null
-  /** Road trips can stack several playlists. */
+  /** The playlists it is made of. */
+  parts: Music[]
+  /** On road trips, picking a Spotify playlist adds it to the others. */
   mix: boolean
   vibe: VibeId | null
   onVibe: (vibe: VibeId | null) => void
@@ -36,10 +39,13 @@ interface Props {
   onDisconnect: () => void
   onClose: () => void
   onPick: (music: Music | null) => void
+  /** Puts it with the others, and says what became of it. Throws when they can't play together. */
+  onAdd: (music: Music) => string
+  onRemove: (part: Music) => void
   onError: (error: unknown) => void
 }
 
-export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisconnect, onClose, onPick, onError }: Props) {
+export function MusicPicker({ open, music, parts, mix, vibe, onVibe, connected, onDisconnect, onClose, onPick, onAdd, onRemove, onError }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
   const { library, progress, missed } = useSynced(connected, onError)
   const [matches, setMatches] = useState<spotify.Playlist[] | null>(null)
@@ -89,20 +95,20 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
       }
       const tracks = kept?.tracks ?? (await spotify.loadTracks(p.id))
       if (!tracks.length) throw new Error(`“${p.name}” has no songs that can be played`)
-      onPick(
-        mixing
-          ? { kind: 'spotify', name: `${music.name} + ${p.name}`, tracks: mixTracks(music.tracks, tracks) }
-          : { kind: 'spotify', name: p.name, tracks, image: p.image },
-      )
+      const picked: Music = { kind: 'spotify', name: p.name, tracks, image: p.image }
+      if (mixing) onAdd(picked)
+      else onPick(picked)
       onClose()
     })
 
+
   const [channel, setChannel] = useState<youtube.ChannelList[] | null>(null)
 
+  /** Doesn't close: from a channel, several may be wanted. */
   async function useYoutube(url: string, name: string, image?: string) {
     const tracks = await youtube.playlistTracks(youtube.listIdOf(url))
     if (!tracks.length) throw new Error(`“${name}” has no songs that can be played`)
-    onPick({ kind: 'youtube', name, tracks, url, image: image ?? tracks[0].image })
+    onAdd({ kind: 'youtube', name, tracks, url, image: image ?? tracks[0].image })
   }
 
   const chooseFiles = (list: File[]) =>
@@ -110,14 +116,12 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
       const failed = await addFiles(list)
       const all = await listFiles()
       setFiles(all)
-      if (all.length) onPick({ kind: 'files', name: 'My files', tracks: all })
+      if (all.length) onAdd({ kind: 'files', name: 'My files', tracks: all })
       if (failed.length) throw new Error(`Could not read ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}`)
-      onClose()
     })
 
-
   const row = (p: spotify.Playlist) => {
-    const chosen = music?.kind === 'spotify' && music.name === p.name
+    const chosen = parts.some((m) => m.kind === 'spotify' && m.name === p.name)
     return (
       <button key={p.id} aria-pressed={chosen} disabled={!!busy} onClick={() => void choosePlaylist(p)}>
         <span className={p.id === 'liked' ? 'art art--liked' : 'art'}>
@@ -128,6 +132,7 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
       </button>
     )
   }
+  const own = parts.some((p) => p.kind === 'files')
   const shown = vibe ? matches : library?.lists
   const total = library?.lists.reduce((n, l) => n + l.tracks.length, 0) ?? 0
 
@@ -135,30 +140,39 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
     <Dialog open={open} title="Your music" onClose={onClose}>
       {error && <p className="error" role="alert">{error}</p>}
 
+      {music && (
+        <section className="group">
+          <h3>{parts.length > 1 ? `${music.tracks.length} songs together` : 'Chosen'}</h3>
+          <ul className="mix">
+            {parts.map((p) => (
+              <li key={`${p.kind} ${p.url ?? p.name}`}>
+                <Cover image={p.image} kind={p.kind} />
+                <p><b>{p.name}</b><small>{unread(p) ? `Plays in ${serviceOf(p)} when you start` : `${serviceOf(p)}, ${p.tracks.length} ${songsWord(p.tracks.length)}`}</small></p>
+                <button className="icon-button" aria-label={`Remove “${p.name}”`} onClick={() => onRemove(p)}><X size={17} aria-hidden /></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="group">
-        <h3>Paste a playlist link</h3>
-        {music && unread(music) && !library?.lists.some((l) => l.name === music.name) && (
-          <div className="list">
-            <button aria-pressed="true" onClick={onClose}>
-              <span className="art">{music.image ? <img src={music.image} alt="" /> : <SquarePlay size={20} aria-hidden />}</span>
-              <span className="what"><b>{music.name}</b><small>Plays in {serviceOf(music)} when you start</small></span>
-              <Check size={20} aria-hidden />
-            </button>
-          </div>
-        )}
-        <PasteLink onChannel={setChannel} onMusic={(m) => { onPick(m); onClose() }} />
+        <h3>{music ? 'Add another playlist' : 'Paste a playlist link'}</h3>
+        <PasteLink music={music} onChannel={setChannel} onMusic={onAdd} onRead={(n) => { if (!parts.length && n === 1) onClose() }} />
         {!!channel?.length && (
           <div className="list">
             {channel.map((p) => (
-              <button key={p.id} disabled={!!busy} onClick={() => void attempt(`Loading “${p.name}”`, async () => { await useYoutube(`https://www.youtube.com/playlist?list=${p.id}`, p.name, p.image); onClose() })}>
+              <button key={p.id} disabled={!!busy} onClick={() => void attempt(`Loading “${p.name}”`, () => useYoutube(`https://www.youtube.com/playlist?list=${p.id}`, p.name, p.image))}>
                 <span className="art">{p.image ? <img src={p.image} alt="" loading="lazy" /> : <SquarePlay size={20} aria-hidden />}</span>
                 <span className="what"><b>{p.name}</b><small>{p.count} {songsWord(p.count)}</small></span>
+                {parts.some((m) => m.url?.endsWith(`list=${p.id}`)) && <Check size={20} aria-hidden />}
               </button>
             ))}
           </div>
         )}
         {channel?.length === 0 && <p className="hint">That channel has no public playlists</p>}
-        <p className="hint">Songs from YouTube, SoundCloud, Deezer and Apple Music albums are counted exactly. Spotify and others don’t share song lengths, so those are counted at 3½ minutes a song.</p>
+        {music && unread(music)
+          ? <p className="hint"><b>For the real lengths:</b> {serviceOf(music) === 'Spotify' ? 'open the playlist in Spotify on a computer, select all its songs, copy them, and paste them here.' : 'paste the song names here, one on each line, like “Rihanna - Diamonds”.'}</p>
+          : <p className="hint">Songs from YouTube, SoundCloud, Deezer and Apple Music albums are counted to the second. For Spotify and others, paste the link first, then the songs.</p>}
       </section>
 
       {connected && <section className="group">
@@ -191,10 +205,10 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
         <h3>Songs on this device</h3>
         {files.length > 0 && (
           <div className="list">
-            <button disabled={!!busy} aria-pressed={music?.kind === 'files'} onClick={() => { onPick({ kind: 'files', name: 'My files', tracks: files }); onClose() }}>
+            <button disabled={!!busy} aria-pressed={own} onClick={() => void attempt('', async () => { onAdd({ kind: 'files', name: 'My files', tracks: files }) })}>
               <span className="art"><Music2 size={20} aria-hidden /></span>
               <span className="what"><b>My files</b><small>{files.length} {songsWord(files.length)}</small></span>
-              {music?.kind === 'files' && <Check size={20} aria-hidden />}
+              {own && <Check size={20} aria-hidden />}
             </button>
           </div>
         )}
@@ -209,7 +223,7 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
         <div className="actions">
           <button className="button" disabled={!!busy} onClick={() => fileInput.current!.click()}><FolderPlus size={18} aria-hidden />Add audio files</button>
           {files.length > 0 && (
-            <button className="text-button" disabled={!!busy} onClick={() => attempt('', async () => { await clearFiles(); setFiles([]); if (music?.kind === 'files') onPick(null) })}>
+            <button className="text-button" disabled={!!busy} onClick={() => attempt('', async () => { await clearFiles(); setFiles([]); parts.filter((p) => p.kind === 'files').forEach(onRemove) })}>
               Remove all files
             </button>
           )}

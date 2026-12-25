@@ -9,6 +9,8 @@ export interface Track {
   url?: string
   /** Its cover, when the service has one. */
   image?: string
+  /** Its owner lets only YouTube's own site play it. */
+  away?: boolean
   /** Known only for audio files with tags. Spotify doesn't share genres. */
   genre?: string
 }
@@ -133,7 +135,11 @@ export function clock(ms: number): string {
 
 export function duration(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60_000))
-  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
+  if (min < 60) return `${min} min`
+  if (min < 48 * 60) return `${Math.floor(min / 60)} h ${min % 60} min`
+  const hours = Math.round(min / 60)
+  if (hours >= 7 * 24) return `${Math.round(hours / 24)} days`
+  return `${Math.floor(hours / 24)} days${hours % 24 ? ` ${hours % 24} h` : ''}`
 }
 
 export const BREAK_EVERY_MS = 2 * 60 * 60_000

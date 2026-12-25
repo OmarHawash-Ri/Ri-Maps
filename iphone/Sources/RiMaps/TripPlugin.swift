@@ -1,7 +1,9 @@
 import ActivityKit
 import Capacitor
 import CoreLocation
+import OSLog
 import TripShared
+import UIKit
 import WidgetKit
 
 /// Keeps the widgets and the live trip up to date, also while the app is in the background or the screen is off.
@@ -13,17 +15,18 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         CAPPluginMethod(name: "plan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playing", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "moved", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
     ]
 
     private static let offRoute = 250.0
-    private static let arrivedAt = 0.985
+    private static let log = Logger(subsystem: "com.rimaps.app", category: "live trip")
 
     private lazy var location: CLLocationManager = {
         let manager = CLLocationManager()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-        manager.distanceFilter = 40
+        manager.distanceFilter = 20
         manager.pausesLocationUpdatesAutomatically = false
         return manager
     }()
@@ -34,6 +37,21 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     /// The song the app says is playing, when it plays the music itself.
     private var playing: Int?
     private var lastLeft: Int?
+    private var turns: [Turn] = []
+    private var metres = 0.0
+    private var miles = false
+    private var speed = 0.0
+    /// What the live trip shows now, so that nothing is sent twice.
+    private var shown: TripAttributes.ContentState?
+    /// Turns that have already popped out of the Dynamic Island.
+    private var called = Set<Double>()
+
+    struct Turn {
+        /// Its share of the route, 0 to 1.
+        var at: Double
+        var symbol: String
+        var road: String
+    }
 
     // MARK: Called by the app
 
@@ -41,6 +59,7 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     @objc func plan(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.activity == nil else { return call.resolve() } // a trip is on its way: leave it alone
+            self.stop(dismiss: .immediate) // one left over from a run that was closed on the way
             let shared = TripStore.save(self.decode(call))
             WidgetCenter.shared.reloadAllTimelines()
             call.resolve(["shared": shared])
@@ -56,11 +75,22 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
             card.startedAt = .now
             self.card = card
             self.route = Route(points)
+            self.metres = call.getDouble("metres") ?? 0
+            self.miles = call.getBool("miles") ?? false
+            self.turns = (call.getArray("turns") as? [[String: Any]] ?? []).compactMap {
+                guard let at = $0["at"] as? Double, let symbol = $0["symbol"] as? String else { return nil }
+                return Turn(at: at, symbol: symbol, road: String(($0["road"] as? String ?? "").prefix(60)))
+            }
             self.done = 0
             self.playing = nil
             self.lastLeft = nil
-            self.startActivity(card)
-            if self.activity != nil {
+            self.shown = nil
+            self.called = []
+            let trouble = self.startActivity(card)
+            if call.getBool("pretend") ?? false {
+                // A trip that isn't really happening: the app says where the car is, not the phone.
+                self.location.stopUpdatingLocation()
+            } else if self.activity != nil {
                 // Only follow the traveller in the background when there is a live trip to keep up to date.
                 self.location.allowsBackgroundLocationUpdates = true
                 self.location.showsBackgroundLocationIndicator = true
@@ -68,13 +98,22 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
                 self.location.startUpdatingLocation()
             }
             self.publish()
-            call.resolve(["live": self.activity != nil])
+            call.resolve(["live": self.activity != nil, "why": trouble ?? ""])
         }
     }
 
     @objc func playing(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.playing = call.getInt("index")
+            self.publish()
+            call.resolve()
+        }
+    }
+
+    /// Where the car is on a pretend trip, 0 to 1.
+    @objc func moved(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.done = min(1, max(0, call.getDouble("done") ?? 0))
             self.publish()
             call.resolve()
         }
@@ -95,7 +134,10 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         guard let here = locations.last, here.horizontalAccuracy < 200, let route, card != nil else { return }
         let progress = route.progress(at: here.coordinate)
         guard progress.off <= Self.offRoute else { return } // off the route, keep the last count
-        done = progress.done >= Self.arrivedAt ? 1 : progress.done
+        speed = max(0, here.speed)
+        // By distance: a share of a long trip is kilometres.
+        let left = metres * (1 - progress.done)
+        done = progress.done >= 1 || (metres > 0 && left < (card?.walking == true ? 25 : 45)) ? 1 : progress.done
         publish()
     }
 
@@ -106,20 +148,18 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     private func publish() {
         guard var card else { return }
         let left = card.left(at: done)
-        let ends = card.ends
-        let index = min(playing ?? ends.filter { $0 <= done }.count, card.songs.count - 1)
-        let remaining = card.seconds * (1 - done)
         card.state = done >= 1 ? .arrived : .travelling
         card.startedAt = Date(timeIntervalSinceNow: -card.seconds * done)
         self.card = card
 
-        let state = TripAttributes.ContentState(
-            left: left, title: index >= 0 ? card.songs[index].title : "", done: done,
-            arrival: Date(timeIntervalSinceNow: remaining), arrived: done >= 1
-        )
+        let state = self.state(of: card)
         // After this moment the system shows the count as out of date, in case the app was closed.
-        let content = ActivityContent(state: state, staleDate: Date(timeIntervalSinceNow: remaining + 15 * 60))
-        if let activity { Task { await activity.update(content) } }
+        let content = ActivityContent(state: state, staleDate: state.arrival.addingTimeInterval(15 * 60))
+        if let activity, !same(state, shown) || state.arrived {
+            shown = state
+            let alert = self.alert(for: state, to: card.to)
+            Task { await activity.update(content, alertConfiguration: alert) }
+        }
 
         // Home screen widgets count down by themselves, so they only need to hear about a new song or an arrival.
         if left != lastLeft {
@@ -127,30 +167,78 @@ final class TripPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
             TripStore.save(card)
             WidgetCenter.shared.reloadAllTimelines()
         }
-        if done >= 1 { stop(dismiss: .after(Date(timeIntervalSinceNow: 10 * 60)), final: content) }
+        if done >= 1 { stop(dismiss: .after(Date(timeIntervalSinceNow: 5 * 60)), final: content) }
     }
 
-    private func startActivity(_ card: TripCard) {
-        stop(dismiss: .immediate)
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let state = TripAttributes.ContentState(
-            left: card.songs.count, title: card.songs.first?.title ?? "", done: 0,
-            arrival: Date(timeIntervalSinceNow: card.seconds), arrived: false
+    private func state(of card: TripCard) -> TripAttributes.ContentState {
+        let index = min(playing ?? card.ends.filter { $0 <= done }.count, card.songs.count - 1)
+        let song = index >= 0 ? card.songs[index] : nil
+        return TripAttributes.ContentState(
+            left: card.left(at: done), title: String((song?.title ?? "").prefix(80)), colour: song?.colour ?? "#d6b36a",
+            done: (done * 1000).rounded() / 1000, arrival: Date(timeIntervalSinceNow: card.seconds * (1 - done)), arrived: done >= 1,
+            turn: nextTurn(walking: card.walking), road: TripAttributes.road(of: card)
         )
-        activity = try? Activity.request(attributes: TripAttributes(card), content: ActivityContent(state: state, staleDate: nil))
+    }
+
+    private func away(_ turn: Turn) -> Double { max(0, (turn.at - done) * metres) }
+
+    private func nextTurn(walking: Bool) -> NextTurn? {
+        guard metres > 0, let turn = turns.first(where: { $0.at > done }) else { return nil }
+        return NextTurn(symbol: turn.symbol, road: turn.road, away: NextTurn.say(away(turn), miles: miles), near: away(turn) < (walking ? 150 : 1000))
+    }
+
+    /// Nothing worth drawing again: the time of arrival slides by a second or two with every position.
+    private func same(_ a: TripAttributes.ContentState, _ b: TripAttributes.ContentState?) -> Bool {
+        guard var b, abs(a.arrival.timeIntervalSince(b.arrival)) < 45 else { return false }
+        b.arrival = a.arrival
+        return a == b
+    }
+
+    /// A turn coming up, or the arrival, opens the Dynamic Island for a moment and lights the screen. Each happens once,
+    /// and only while another app or the lock screen is in front. Turns are silent, because the voice says them.
+    private func alert(for state: TripAttributes.ContentState, to: String) -> AlertConfiguration? {
+        guard UIApplication.shared.applicationState != .active else { return nil }
+        if state.arrived { return AlertConfiguration(title: "You’ve arrived", body: "\(to)", sound: .default) }
+        guard let next = state.turn, let turn = turns.first(where: { $0.at > done }), !called.contains(turn.at),
+              away(turn) < (card?.walking == true ? 60 : max(200, speed * 16)) else { return nil }
+        called.insert(turn.at)
+        return AlertConfiguration(title: "In \(next.away)", body: "\(next.road.isEmpty ? to : next.road)", sound: .named("silence.caf"))
+    }
+
+    /// Says what went wrong, if it did.
+    private func startActivity(_ card: TripCard) -> String? {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            Self.log.error("Live Activities are off for this app")
+            return "off"
+        }
+        // A new route on the same trip goes on in the same live trip. Starting another isn't allowed from the background.
+        let all = Activity<TripAttributes>.activities
+        let attributes = TripAttributes(card)
+        let mine = all.first { $0.attributes == attributes && ($0.activityState == .active || $0.activityState == .stale) }
+        // Listed before a new one is asked for, so that one can never be among them.
+        let old = all.filter { $0.id != mine?.id }
+        Task { for one in old { await one.end(nil, dismissalPolicy: .immediate) } }
+        activity = mine
+        if mine != nil { return nil }
+        do {
+            let state = self.state(of: card)
+            activity = try Activity.request(attributes: attributes, content: ActivityContent(state: state, staleDate: state.arrival.addingTimeInterval(15 * 60)))
+            shown = state
+            Self.log.notice("Live trip started")
+            return nil
+        } catch {
+            Self.log.error("Live trip refused: \(String(describing: error), privacy: .public)")
+            return String(describing: error)
+        }
     }
 
     private func stop(dismiss: ActivityUIDismissalPolicy, final: ActivityContent<TripAttributes.ContentState>? = nil) {
         location.stopUpdatingLocation()
-        let finished = activity
+        location.allowsBackgroundLocationUpdates = false
+        let finished = activity.map { [$0] } ?? (final == nil ? Activity<TripAttributes>.activities : [])
         activity = nil
-        Task {
-            await finished?.end(final, dismissalPolicy: dismiss)
-            // Any left from a run that was closed halfway
-            for old in Activity<TripAttributes>.activities where old.id != finished?.id && old.id != self.activity?.id {
-                await old.end(nil, dismissalPolicy: .immediate)
-            }
-        }
+        shown = nil
+        Task { for one in finished { await one.end(final, dismissalPolicy: dismiss) } }
     }
 
     private func decode(_ call: CAPPluginCall) -> TripCard? {

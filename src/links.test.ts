@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { playlistLink, readLink } from './links'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { playlistLink, playlistLinks, readLink } from './links'
 
 describe('playlist links', () => {
   it('reads Spotify share links', () => {
@@ -26,8 +26,41 @@ describe('playlist links', () => {
     expect(await readLink('https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb')).toMatchObject({ kind: 'link', service: 'Apple Music', name: 'Todays hits', tracks: [] })
     expect((await readLink('https://tidal.com/browse/playlist/36ea71a8-445e-41a4-82ab-6628c581535d')).name).toBe('TIDAL playlist')
   })
+  it('finds several at once', () => {
+    expect(playlistLinks('one https://www.deezer.com/playlist/908622995\nhttps://example.com/x two https://soundcloud.com/a/sets/b https://www.deezer.com/playlist/908622995'))
+      .toEqual(['https://www.deezer.com/playlist/908622995', 'https://soundcloud.com/a/sets/b'])
+  })
   it('refuses other links', () => {
     for (const text of ['', 'hello', 'https://open.spotify.com/track/37i9dQZF1DXcBWIGoYBM5M', 'https://evil.example/playlist?list=PLx0sYbCqOb8TBPR', 'https://open.spotify.com.evil.example/playlist/37i9dQZF1DXcBWIGoYBM5M'])
       expect(playlistLink(text)).toBeNull()
+  })
+})
+
+describe('a public YouTube playlist whose link preview is refused', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules() })
+  const url = 'https://youtube.com/playlist?list=PL0123456789abcdefghijklmnopqrstuv&si=abc123'
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+  it('is read from YouTube’s own list', async () => {
+    vi.stubEnv('VITE_YOUTUBE_KEY', 'test')
+    vi.stubGlobal('fetch', async (at: string) =>
+      at.includes('oembed') ? reply('Unauthorized', 401)
+      : at.includes('/playlistItems') ? reply({ items: [{ contentDetails: { videoId: 'YqeW9_5kURI' } }] })
+      : at.includes('/playlists') ? reply({ items: [{ snippet: { title: 'road songs' } }] })
+      : reply({ items: [{ id: 'YqeW9_5kURI', snippet: { title: 'Lean On', channelTitle: 'Major Lazer' }, contentDetails: { duration: 'PT2M59S' }, status: { embeddable: true } }] }))
+    const { readLink: read } = await import('./links')
+    expect(await read(url)).toMatchObject({ kind: 'youtube', name: 'road songs', tracks: [{ title: 'Lean On', ms: 179_000 }] })
+  })
+  it('still opens in a build without a key', async () => {
+    vi.stubEnv('VITE_YOUTUBE_KEY', '')
+    vi.stubGlobal('fetch', async () => reply('Unauthorized', 401))
+    const { readLink: read } = await import('./links')
+    expect(await read(url)).toMatchObject({ kind: 'youtube', name: 'YouTube playlist', tracks: [] })
+  })
+  it('says so when it really is private or gone', async () => {
+    vi.stubEnv('VITE_YOUTUBE_KEY', 'test')
+    vi.stubGlobal('fetch', async () => reply({}, 404))
+    const { readLink: read } = await import('./links')
+    await expect(read(url)).rejects.toThrow('Check that it isn’t private')
   })
 })

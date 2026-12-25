@@ -1,5 +1,6 @@
 import { appleSearches, askApple } from './applePlaces'
 import { readTurn, type Step, type Turn } from './turns'
+import { many } from './words'
 
 export type LngLat = [number, number]
 export type Mode = 'walk' | 'drive'
@@ -10,9 +11,19 @@ export interface Route {
   turns?: Turn[]
   /** The road it mostly follows. */
   via?: string
+  /** Parts of the way, as shares of it, that have no road in real life. */
+  imagined?: [number, number][]
+  /** Parts of the way spent on a ship, and the harbours it goes between. */
+  sea?: [number, number][]
+  ports?: [string, string]
+  /** On a ready-made trip: where it passes, and how far along that is, 0 to 1. */
+  stops?: Visit[]
 }
+export interface Visit { name: string; country: string; at: number }
 
 const ROUTER = { walk: 'routed-foot', drive: 'routed-car' } as const
+/** Beyond this, turns and street-by-street lines are too much to ask of a shared service, and of the phone. */
+const FAR_METRES = 3_000_000
 
 async function askPlaces(params: Record<string, string>, signal: AbortSignal, layers: string[] = []): Promise<Place[]> {
   const query = new URLSearchParams(params)
@@ -108,6 +119,28 @@ export async function fetchRoute(mode: Mode, from: LngLat, to: LngLat, signal: A
 
 interface OsrmRoute { duration: number; distance: number; legs: { steps: Step[] }[] }
 
+/**
+ * The service knows the world in pieces. Asked for a place outside the piece, it moves it to the nearest road it does
+ * know, which can be a continent away, and calls that a route.
+ */
+export function reaches(waypoints: { distance: number }[] | undefined, from: LngLat, to: LngLat): boolean {
+  const allowed = Math.max(30_000, metresBetween(from, to) * 0.02)
+  return (waypoints ?? []).every((w) => w.distance <= allowed)
+}
+
+/** The road between places far apart, as a line only. */
+async function askFar(mode: Mode, from: LngLat, to: LngLat, signal: AbortSignal): Promise<Route | null> {
+  const points = [from, to].map((p) => p.map((n) => n.toFixed(6)).join(',')).join(';')
+  const res = await fetch(`https://routing.openstreetmap.de/${ROUTER[mode]}/route/v1/driving/${points}?overview=full&geometries=geojson`, { signal })
+  const data = await res.json().catch(() => null)
+  if (data?.code === 'NoRoute' || data?.code === 'NoSegment') return null
+  if (!res.ok || data?.code !== 'Ok') throw new Error('Directions are not responding. Try again in a moment.')
+  if (!reaches(data.waypoints, from, to)) return null
+  const r = data.routes[0]
+  const line = thin(r.geometry.coordinates, Math.max(50, r.distance / 25_000))
+  return line.length > 1 ? { ms: r.duration * 1000, metres: r.distance, line } : null
+}
+
 /** Drops points that lie within `metres` of the line without them (Douglas-Peucker). */
 export function thin(line: LngLat[], metres: number): LngLat[] {
   if (line.length < 3) return line
@@ -167,12 +200,96 @@ async function askRoutes(mode: Mode, points: LngLat[], extra: string, signal: Ab
   const data = await res.json().catch(() => null)
   if (data?.code === 'NoRoute' || data?.code === 'NoSegment') return []
   if (!res.ok || data?.code !== 'Ok') throw new Error('Directions are not responding. Try again in a moment.')
+  if (!reaches(data.waypoints, points[0], points[points.length - 1])) return []
   return (data.routes as OsrmRoute[]).map(readRoute).filter((r) => r.line.length > 1)
 }
 
 /** The ways there, fastest first, with their turns. */
-export const fetchWays = async (mode: Mode, from: LngLat, to: LngLat, signal: AbortSignal): Promise<Route[]> =>
-  (await askRoutes(mode, [from, to], '&alternatives=true', signal)).sort((a, b) => a.ms - b.ms)
+export async function fetchWays(mode: Mode, from: LngLat, to: LngLat, signal: AbortSignal): Promise<Route[]> {
+  if (metresBetween(from, to) > FAR_METRES) {
+    const way = await askFar(mode, from, to, signal)
+    return way ? [way] : []
+  }
+  return (await askRoutes(mode, [from, to], '&alternatives=true', signal)).sort((a, b) => a.ms - b.ms)
+}
+
+/** The shortest line between two places on the globe, in so many steps. */
+export function greatCircle(from: LngLat, to: LngLat, steps: number): LngLat[] {
+  const rad = Math.PI / 180
+  const xyz = ([lng, lat]: LngLat) => [Math.cos(lat * rad) * Math.cos(lng * rad), Math.cos(lat * rad) * Math.sin(lng * rad), Math.sin(lat * rad)]
+  const [a, b] = [xyz(from), xyz(to)]
+  const angle = metresBetween(from, to) / 6_371_000
+  const line: LngLat[] = [from]
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps
+    // Between two ends of the earth every way is as short, so it simply follows the map.
+    const [p, q] = Math.sin(angle) < 1e-6 ? [1 - t, t] : [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)]
+    const [x, y, z] = [0, 1, 2].map((k) => a[k] * p + b[k] * q)
+    const at: LngLat = i === steps ? [...to] : [Math.atan2(y, x) / rad, Math.atan2(z, Math.hypot(x, y)) / rad]
+    // Across the date line the count goes on past 180, so the line doesn't run back round the world.
+    const before = line[line.length - 1][0]
+    at[0] += Math.round((before - at[0]) / 360) * 360
+    line.push(at)
+  }
+  return line
+}
+
+/** A road that isn't there: the straight way over sea and mountains, at an easy motorway speed. */
+export function imagine(from: LngLat, to: LngLat): Route {
+  const metres = metresBetween(from, to)
+  return { ms: (metres / 25) * 1000, metres, line: greatCircle(from, to, Math.max(1, Math.ceil(metres / 100_000))), imagined: [[0, 1]] }
+}
+
+/** Several ways, one after the other. */
+export function joinRoutes(parts: Route[]): Route {
+  const line: LngLat[] = []
+  const lengths = parts.map((p) => cumulative(p.line).pop()!)
+  const total = lengths.reduce((a, b) => a + b, 0) || 1
+  const imagined: [number, number][] = []
+  const sea: [number, number][] = []
+  const turns: Turn[] = []
+  let start = 0
+  parts.forEach((part, i) => {
+    const shift = line.length ? Math.round((line[line.length - 1][0] - part.line[0][0]) / 360) * 360 : 0
+    line.push(...part.line.map(([lng, lat]): LngLat => [lng + shift, lat]))
+    const share = ([a, b]: [number, number]): [number, number] => [(start + a * lengths[i]) / total, (start + b * lengths[i]) / total]
+    imagined.push(...(part.imagined ?? []).map(share))
+    sea.push(...(part.sea ?? []).map(share))
+    // Only the last part arrives, and only the first sets out.
+    turns.push(...(part.turns ?? []).filter((t) => (t.type !== 'arrive' || i === parts.length - 1) && (t.type !== 'depart' || !i)).map((t) => ({ ...t, m: t.m + start })))
+    start += lengths[i]
+  })
+  const sum = (key: 'ms' | 'metres') => parts.reduce((n, p) => n + p[key], 0)
+  const ports = parts.find((p) => p.ports)?.ports
+  return { ms: sum('ms'), metres: sum('metres'), line, ...(imagined.length ? { imagined } : {}), ...(sea.length ? { sea, ports } : {}), ...(turns.length ? { turns } : {}) }
+}
+
+/** Where the service's pieces of the world meet: Damascus to Ankara by road, and the jungle between Panama and Colombia, which has none. */
+const JOINTS: [LngLat, LngLat][] = [
+  [[36.2765, 33.5138], [32.8597, 39.9334]],
+  [[-77.6926, 8.1558], [-76.7283, 8.0926]],
+]
+
+/** A drive nobody can do, or that the service can't see whole: by road as far as there are roads, and imagined where there are none. */
+export async function fetchWhatIf(from: LngLat, to: LngLat, signal: AbortSignal): Promise<Route> {
+  const straight = metresBetween(from, to)
+  for (const [a, b] of JOINTS) {
+    for (const [first, second] of [[a, b], [b, a]]) {
+      if (metresBetween(from, first) + metresBetween(first, second) + metresBetween(second, to) > straight * 1.8) continue
+      const start = await askFar('drive', from, first, signal)
+      const end = start && (await askFar('drive', second, to, signal))
+      if (start && end) return joinRoutes([start, (await askFar('drive', first, second, signal)) ?? imagine(first, second), end])
+    }
+  }
+  return imagine(from, to)
+}
+
+const shareOf = (parts: [number, number][] | undefined) => (parts ?? []).reduce((sum, [a, b]) => sum + b - a, 0)
+/** Metres of the way that have no road. */
+export const imaginedMetres = (r: Route): number => shareOf(r.imagined) * r.metres
+/** Metres of the way on a ship. */
+export const seaMetres = (r: Route): number => shareOf(r.sea) * r.metres
+export const atSea = (r: Route | null, at: number): boolean => !!r?.sea?.some(([a, b]) => at >= a && at < b)
 
 /** How much of a line runs back over itself, 0 to 1. A detour that does is a dead end, not a nice drive. */
 export function retraced(line: LngLat[]): number {
@@ -270,7 +387,7 @@ export const usesMiles =
   /^(America\/|US\/|Pacific\/Honolulu|Europe\/London|Africa\/Monrovia|Asia\/(Yangon|Rangoon))/.test(Intl.DateTimeFormat().resolvedOptions().timeZone)
 export function distance(metres: number): string {
   const n = usesMiles ? metres / 1609.34 : metres / 1000
-  return `${n < 10 ? n.toFixed(1) : Math.round(n)} ${usesMiles ? 'mi' : 'km'}`
+  return `${n < 10 ? n.toFixed(1) : many(Math.round(n))} ${usesMiles ? 'mi' : 'km'}`
 }
 
 /** Links that open a route in another map, in its app when installed. No `from` means "where I am now". */

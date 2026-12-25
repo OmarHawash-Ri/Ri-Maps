@@ -1,8 +1,9 @@
 import { ListMusic, Music2, SquarePlay } from 'lucide-react'
 import type { Mode, Place } from './geo'
+import type { Music } from './MusicPicker'
 import { useJourney } from './journey'
 import { Traveller } from './Traveller'
-import { songsWord } from './words'
+import { arrival, many, songsWord } from './words'
 
 interface Props {
   to: Place
@@ -40,9 +41,9 @@ export function Trip({ to, arrived, songs, cuts, meta, estimate, arrive, note, t
       <h1 className="sr">{to.name}</h1>
       {!songs && <div className="measuring" aria-hidden="true" />}
       <p className="trip-count">
-        <strong>{songs ? number : '…'} {songsWord(songs ? number : 2)}</strong>
+        <strong>{songs ? many(number) : '…'} {songsWord(songs ? number : 2)}</strong>
         <span>{meta}</span>
-        {arrive !== null && <time>{new Date(arrive).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>}
+        {arrive !== null && <time>{arrival(arrive)}</time>}
       </p>
       {estimate && <p className="trip-note">Counted at 3½ minutes a song</p>}
       {note && <p className="trip-note">{note}</p>}
@@ -51,7 +52,7 @@ export function Trip({ to, arrived, songs, cuts, meta, estimate, arrive, note, t
 }
 
 /** A playlist's or song's cover, or a plain tile when there isn't one. */
-export function Cover({ image, kind }: { image?: string; kind?: 'spotify' | 'files' | 'youtube' | 'link' }) {
+export function Cover({ image, kind }: { image?: string; kind?: Music['kind'] }) {
   const Icon = kind === 'youtube' ? SquarePlay : kind === 'spotify' ? Music2 : ListMusic
   return <span className="tile">{image ? <img src={image} alt="" /> : <Icon size={22} aria-hidden />}</span>
 }
@@ -70,7 +71,7 @@ export function Modes({ mode, counts, onMode }: ModesProps) {
         <label key={m}>
           <input type="radio" name="mode" checked={mode === m} disabled={counts[m] === null} onChange={() => onMode(m)} />
           <span>{m === 'walk' ? 'Walk' : 'Drive'}</span>
-          <b>{counts[m] === null ? 'No route' : `${counts[m]} ${songsWord(counts[m])}`}</b>
+          <b>{counts[m] === null ? 'No route' : `${many(counts[m])} ${songsWord(counts[m])}`}</b>
         </label>
       ))}
     </fieldset>

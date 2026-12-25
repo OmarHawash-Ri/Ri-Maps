@@ -75,20 +75,58 @@ public enum TripStore {
     }
 }
 
+/// The next thing to do on the road.
+public struct NextTurn: Codable, Hashable, Sendable {
+    /// The name of Apple's symbol for it.
+    public var symbol: String
+    public var road: String
+    /// How far away it is, ready to read.
+    public var away: String
+    /// Close enough to show in place of the traveller.
+    public var near: Bool
+    public init(symbol: String, road: String, away: String, near: Bool) {
+        self.symbol = symbol
+        self.road = road
+        self.away = away
+        self.near = near
+    }
+
+    /// Distances the way road signs give them, in steps, so the sign doesn't flicker with every metre.
+    public static func say(_ metres: Double, miles: Bool) -> String {
+        if miles {
+            if metres < 320 { return "\(max(10, Int((metres * 1.094 / 10).rounded()) * 10)) yd" }
+            return String(format: "%.1f mi", metres / 1609.34)
+        }
+        if metres < 950 {
+            let step = metres < 100 ? 10.0 : 50.0
+            return "\(max(10, Int((metres / step).rounded() * step))) m"
+        }
+        return String(format: metres < 10_000 ? "%.1f km" : "%.0f km", metres / 1000)
+    }
+}
+
 /// The live trip on the lock screen, in the Dynamic Island and in CarPlay.
-public struct TripAttributes: ActivityAttributes {
+public struct TripAttributes: ActivityAttributes, Hashable {
     public struct ContentState: Codable, Hashable, Sendable {
         public var left: Int
         public var title: String
+        /// The playing song's stretch of road, as "#rrggbb".
+        public var colour: String
         public var done: Double
         public var arrival: Date
         public var arrived: Bool
-        public init(left: Int, title: String, done: Double, arrival: Date, arrived: Bool) {
+        public var turn: NextTurn?
+        /// Here and not with what stays the same, because a new route has new stretches.
+        public var road: [Stretch]
+        public init(left: Int, title: String, colour: String, done: Double, arrival: Date, arrived: Bool, turn: NextTurn?, road: [Stretch]) {
             self.left = left
             self.title = title
+            self.colour = colour
             self.done = done
             self.arrival = arrival
             self.arrived = arrived
+            self.turn = turn
+            self.road = road
         }
     }
 
@@ -97,8 +135,6 @@ public struct TripAttributes: ActivityAttributes {
     public var walking: Bool
     public var hyper: Bool
     public var theme: String
-    /// At most 24 stretches, because Apple allows a live trip only 4 KB.
-    public var road: [Stretch]
 
     public struct Stretch: Codable, Hashable, Sendable {
         public var share: Double
@@ -106,18 +142,18 @@ public struct TripAttributes: ActivityAttributes {
     }
 
     public init(_ card: TripCard) {
-        to = card.to
+        to = String(card.to.prefix(80))
         who = card.who
         walking = card.walking
         hyper = card.hyper
         theme = card.theme
-        road = Self.road(of: card)
     }
 
-    /// The trip as coloured stretches. On long trips, neighbouring songs of one shade are drawn together.
+    /// The trip as coloured stretches. On long trips, neighbouring songs of one shade are drawn together, because Apple
+    /// allows a live trip only 4 KB.
     public static func road(of card: TripCard) -> [Stretch] {
         let total = max(1, card.seconds)
-        return card.songs.reduce(into: []) { road, song in
+        let road: [Stretch] = card.songs.reduce(into: []) { road, song in
             let share = song.seconds / total
             if card.songs.count > 24, road.last?.colour == song.colour {
                 road[road.count - 1].share += share
@@ -125,5 +161,6 @@ public struct TripAttributes: ActivityAttributes {
                 road.append(Stretch(share: share, colour: song.colour))
             }
         }
+        return road.prefix(40).map { Stretch(share: ($0.share * 10_000).rounded() / 10_000, colour: $0.colour) }
     }
 }

@@ -26,13 +26,23 @@ export const tripUrl = (songs: { id: string }[]) =>
 
 async function get<T>(path: string, params: Record<string, string>): Promise<T> {
   const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams({ ...params, key: KEY })}`)
-  if (res.status === 404) throw new Error('YouTube couldn’t find that. Check that the playlist is public')
-  if (!res.ok) throw new Error('YouTube isn’t answering right now. Try again later')
+  if (res.status === 404) throw new Error('YouTube couldn’t open that playlist. Check that it isn’t private')
+  if (!res.ok) {
+    const why = await res.json().then((e) => String(e?.error?.errors?.[0]?.reason ?? ''), () => '')
+    if (/quota|limit/i.test(why)) throw new Error('Too many YouTube playlists were read today. Try again tomorrow')
+    throw new Error('YouTube isn’t answering right now. Try again later')
+  }
   return res.json() as Promise<T>
 }
 
 type Thumbs = { thumbnails?: { medium?: { url: string } } }
 interface Page<T> { items?: T[]; nextPageToken?: string }
+
+/** Its name and cover. YouTube's link previews refuse to tell these for some public playlists, so they aren't used here. */
+export async function playlistAbout(listId: string): Promise<{ name?: string; image?: string }> {
+  const { items } = await get<Page<{ snippet: Thumbs & { title: string } }>>('playlists', { part: 'snippet', id: listId })
+  return { name: items?.[0]?.snippet.title, image: items?.[0]?.snippet.thumbnails?.medium?.url }
+}
 
 export async function playlistTracks(listId: string): Promise<Track[]> {
   const ids: string[] = []
@@ -44,10 +54,12 @@ export async function playlistTracks(listId: string): Promise<Track[]> {
   } while (pageToken && ids.length < MAX_SONGS)
   const tracks: Track[] = []
   for (let i = 0; i < ids.length; i += 50) {
-    const page = await get<Page<{ id: string; snippet: Thumbs & { title: string; channelTitle: string }; contentDetails: { duration: string } }>>('videos', { part: 'snippet,contentDetails', id: ids.slice(i, i + 50).join(',') })
+    const page = await get<Page<{ id: string; snippet: Thumbs & { title: string; channelTitle: string }; contentDetails: { duration: string }; status?: { embeddable?: boolean } }>>('videos', { part: 'snippet,contentDetails,status', id: ids.slice(i, i + 50).join(',') })
     for (const v of page.items ?? []) {
       const ms = isoMs(v.contentDetails.duration)
-      if (ms) tracks.push({ id: v.id, title: v.snippet.title, artist: v.snippet.channelTitle.replace(/ - Topic$/, ''), ms, url: `https://www.youtube.com/watch?v=${v.id}`, image: v.snippet.thumbnails?.medium?.url })
+      if (!ms) continue
+      const song: Track = { id: v.id, title: v.snippet.title, artist: v.snippet.channelTitle.replace(/ - Topic$/, ''), ms, url: `https://www.youtube.com/watch?v=${v.id}`, image: v.snippet.thumbnails?.medium?.url }
+      tracks.push(v.status?.embeddable === false ? { ...song, away: true } : song)
     }
   }
   return tracks

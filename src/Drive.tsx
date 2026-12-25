@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 import {
-  ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, type LucideIcon, MapPin, Merge, Music2, Pause, Play, RotateCcw, SkipBack, SkipForward, Undo2,
+  ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, type LucideIcon, MapPin, Merge, Music2, Pause, Play, RotateCcw, Ship, SkipBack, SkipForward, Undo2,
 } from 'lucide-react'
 import { clock, type Track } from './engine'
 import { distance, usesMiles } from './geo'
@@ -11,7 +11,7 @@ import { Cover } from './Trip'
 const SIDES: Record<Side, LucideIcon> = {
   left: CornerUpLeft, 'sharp left': CornerUpLeft, 'slight left': ArrowUpLeft, right: CornerUpRight, 'sharp right': CornerUpRight, 'slight right': ArrowUpRight, straight: ArrowUp, uturn: Undo2,
 }
-const iconOf = (t: Turn): LucideIcon => (t.type === 'arrive' ? MapPin : t.type === 'roundabout' ? RotateCcw : t.type === 'merge' ? Merge : SIDES[t.side] ?? ArrowUp)
+const iconOf = (t: Turn): LucideIcon => (t.type === 'arrive' ? MapPin : t.type === 'board' || t.type === 'land' ? Ship : t.type === 'roundabout' ? RotateCcw : t.type === 'merge' ? Merge : SIDES[t.side] ?? ArrowUp)
 
 /** For a road without a name. */
 const plain = (turn: Turn) => sayTurn(turn).replace(/^./, (c) => c.toUpperCase())
@@ -33,7 +33,7 @@ export function TurnBanner({ turn, then, metres, now, cue, colour, to }: TurnPro
       <Icon className="turn-icon" size={38} strokeWidth={2.4} aria-hidden />
       <p>
         <strong>{now ? 'Now' : close(metres)}</strong>
-        <span>{turn.type === 'arrive' ? to : `${turn.type === 'roundabout' && turn.exit ? `Exit ${turn.exit}${turn.road && ', '}` : ''}${turn.road}` || plain(turn)}</span>
+        <span>{turn.type === 'arrive' ? to : turn.type === 'board' || turn.type === 'land' ? plain(turn) : `${turn.type === 'roundabout' && turn.exit ? `Exit ${turn.exit}${turn.road && ', '}` : ''}${turn.road}` || plain(turn)}</span>
       </p>
       {(turn.lanes || Then || cue) && (
         <footer>

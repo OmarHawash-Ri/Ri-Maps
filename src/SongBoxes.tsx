@@ -110,7 +110,7 @@ export function SongBoxes({ map, path, boxes, changes, keepClear, onOpen }: Prop
     <div className="song-boxes" ref={layer}>
       <svg aria-hidden="true">
         {boxes.map((b, i) => <polyline key={b.number} data-at={b.at} points={placed[i]?.line.map((q) => `${q.x},${q.y}`).join(' ')} />)}
-        {changes.map((at) => <circle key={at} data-at={at} r={changes.length > 24 ? 0 : 4.5} />)}
+        {changes.length <= 24 && changes.map((at) => <circle key={at} data-at={at} r={4.5} />)}
       </svg>
       <ol aria-label="Where each song starts">
         {boxes.map((b, i) => {

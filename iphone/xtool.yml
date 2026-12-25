@@ -8,8 +8,12 @@ resources:
   - build/public
   - build/capacitor.config.json
   - build/config.xml
+  - Resources/silence.caf
+  - Resources/PrivacyInfo.xcprivacy
 extensions:
   - product: RiWidget
     infoPath: Widget-Info.plist
+    resources:
+      - Resources/widget/PrivacyInfo.xcprivacy
     entitlementsPath: Shared.entitlements
 skipLSP: true

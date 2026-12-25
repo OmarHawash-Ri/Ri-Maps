@@ -247,6 +247,17 @@ input::placeholder { color: var(--muted); opacity: 1; }
 main[data-stage='plan']:not([data-provider='ri']) .map-wrap { height: auto; bottom: var(--under, 216px); }
 [data-stage='plan'] .map .maplibregl-ctrl-top-left { bottom: calc(var(--under, 234px) + 2px); }
 [data-stage='plan'] .panel { position: fixed; inset: auto 0 0; min-height: 0; margin: 0; gap: 9px; padding: 13px 13px calc(11px + var(--bottom)); }
+/* The handle at the top of a sheet. Pull it, or tap it. */
+.grab { display: grid; place-items: center; align-self: stretch; height: 22px; margin: -13px -13px -6px; padding: 0; border: 0; background: none; cursor: grab; }
+.grab::before { content: ''; width: 38px; height: 5px; border-radius: 5px; background: var(--fill-press); }
+[data-stage='travel'] .grab { margin: -14px -14px -9px; }
+@media (max-width: 859px) {
+  /* The finger moves the sheet here, so the page must not take the gesture for itself. */
+  [data-stage='plan'] .panel, .sheet > header { touch-action: none; }
+}
+@media (min-width: 860px) { .grab { display: none; } }
+[data-low] .panel > :not(.grab, .trip, .actions, .banner) { display: none; }
+.countries summary { padding: 10px 2px; font-weight: 500; cursor: pointer; }
 [data-stage='plan'] .actions + .text-button { min-height: 29px; margin-block: -4px; }
 @media (max-width: 360px) {
   .trip-count strong { font-size: 40px; }
@@ -423,6 +434,8 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
   dialog[open] { animation: arrive 320ms var(--ease); }
   .song-box, .song-boxes polyline, .song-boxes circle { transition: opacity 260ms var(--ease); }
   .bars i { animation: beat 620ms ease-in-out infinite alternate; }
+  .ship .wake { animation: wake 1.6s ease-in-out infinite alternate; }
+  @keyframes wake { from { transform: scale(0.86, 0.8); opacity: 0.45; } to { transform: none; opacity: 0.8; } }
   .bars i:nth-child(2) { animation-duration: 440ms; }
   .bars i:nth-child(3) { animation-duration: 530ms; }
 }
@@ -444,6 +457,14 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
 .paste button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: var(--primary); color: var(--on-primary); cursor: pointer; transition: opacity 200ms var(--ease); }
 .paste button:disabled { background: var(--fill); color: var(--muted); opacity: 1; }
 .paste p { padding: 0 2px; }
+.mix { overflow: hidden; margin: 0; padding: 0; border-radius: 12px; background: var(--card); box-shadow: var(--card-edge); list-style: none; }
+.mix li { display: flex; align-items: center; gap: 13px; min-height: 61px; padding: 9px 13px; }
+.mix li + li { border-top: 1px solid var(--line); }
+.mix p { flex: 1; min-width: 0; }
+.mix p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix b { font-size: 14px; }
+.mix small { color: var(--muted); font-size: 13px; }
+.mix .icon-button { width: 40px; height: 40px; background: none; color: var(--muted); }
 .rows .rows-art { grid-area: icon; width: 34px; height: 34px; border-radius: 9px; object-fit: cover; }
 @media (prefers-reduced-motion: no-preference) { .spin { animation: spin 800ms linear infinite; } }
 @keyframes spin { to { rotate: 360deg; } }
@@ -694,6 +715,8 @@ input, select, textarea, .home input, .home .place input { -webkit-user-select: 
 .speed b { color: var(--ink); font-size: 19px; font-variant-numeric: tabular-nums; }
 .recentre { position: fixed; z-index: 1; left: 50%; top: calc(var(--map) - 76px); translate: -50% 0; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 17px; border: 0; border-radius: 99px; background: var(--card); box-shadow: var(--lift); font-weight: 600; cursor: pointer; }
 .mover:has(.car) { transform-origin: center; }
+.ways .ways-more svg { vertical-align: -3px; }
+.ship .wake { transform-origin: 17px 55px; }
 .car { display: block; rotate: var(--turn, 0deg); transition: rotate 300ms linear; filter: drop-shadow(0 3px 5px rgb(10 14 24 / 0.4)); }
 .now { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 10px 11px; }
 .now .tile { width: 46px; height: 46px; border-radius: 9px; }
@@ -718,6 +741,13 @@ input, select, textarea, .home input, .home .place input { -webkit-user-select: 
 .stay p { flex: 1; min-width: 0; }
 .stay b, .stay p span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stay p span { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* YouTube asks for its player to be in plain sight and at least 200 pixels high. */
+.screen { position: relative; aspect-ratio: 16 / 9; min-height: 200px; overflow: hidden; border-radius: 12px; background: #000; }
+.screen[hidden], .screen > [hidden] { display: none; }
+.screen > *, .screen iframe { position: absolute; inset: 0; display: block; width: 100%; height: 100%; border: 0; }
+[data-stage='travel']:has(.screen:not([hidden])) { --screen: max(200px, calc((100vw - 28px) * 9 / 16)); --map: calc(100dvh - 169px - var(--screen) - var(--bottom)); }
+[data-stage='travel']:has(.trip--arrived):has(.screen:not([hidden])) { --map: calc(100dvh - 361px - var(--screen) - var(--bottom)); }
 
 /* ---------- The music map ---------- */
 [data-stage='memories'] { --map: calc(100dvh - 300px - var(--bottom)); }

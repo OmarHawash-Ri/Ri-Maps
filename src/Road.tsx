@@ -3,8 +3,11 @@ import { clock, type Plan } from './engine'
 import { inkOn } from './colour'
 import type { Stop } from './stops'
 import { Traveller } from './Traveller'
+import { many } from './words'
 
 const FIRST = 12
+/** A trip of weeks has thousands of songs, more than a phone can list at once. */
+const MORE = 300
 
 interface Props {
   plan: Plan
@@ -21,9 +24,10 @@ interface Props {
 
 /** The songs as one strip of road: longer songs are longer stretches. */
 export function Road({ plan, colours, stops, breaks, current, within, playing, traveller }: Props) {
-  const [all, setAll] = useState(false)
+  const [shown, setShown] = useState(FIRST)
+  const all = shown > FIRST
   const start = all ? 0 : Math.max(0, current - 1)
-  const songs = plan.songs.slice(start, all ? undefined : start + FIRST)
+  const songs = plan.songs.slice(start, start + shown)
   const hidden = plan.songs.length - songs.length
   const placeAfter = (i: number) => stops?.find((s) => s.song === i + 1)?.name
 
@@ -60,7 +64,7 @@ export function Road({ plan, colours, stops, breaks, current, within, playing, t
         })}
       </ol>
       {(hidden > 0 || all) && plan.songs.length > FIRST && (
-        <button className="text-button" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${plan.songs.length} songs`}</button>
+        <button className="text-button" onClick={() => setShown(hidden > 0 ? shown + MORE : FIRST)}>{!hidden ? 'Show fewer' : plan.songs.length > MORE ? `Show ${Math.min(MORE, hidden)} more of ${many(plan.songs.length)} songs` : `Show all ${plan.songs.length} songs`}</button>
       )}
     </>
   )

@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import gsap from 'gsap'
 import type { LngLat, Path } from './geo'
-import { calm, journey } from './journey'
+import { calm, journey, useJourney } from './journey'
 import { createEngine } from './map'
 import type { Band, MapEngine, Padding, Pin, Provider } from './map/types'
 import type { Memory } from './memories'
 import type { MapTheme } from './mapThemes'
 import type { Rect } from './placeBoxes'
 import { SongBoxes, type SongBox } from './SongBoxes'
-import { CarFromAbove, Traveller } from './Traveller'
+import { CarFromAbove, ShipFromAbove, Traveller } from './Traveller'
 
 export type Camera = 'overview' | 'follow' | 'free'
 
@@ -18,6 +18,10 @@ interface Props {
   providerKey: string
   traffic: boolean
   path: Path | null
+  /** Parts of it that no road covers. */
+  imagined?: [number, number][]
+  /** Parts of it on a ship. */
+  sea?: [number, number][]
   from: LngLat | null
   /** The start is where the traveller is standing, shown as their own dot. */
   mine: boolean
@@ -56,7 +60,7 @@ const element = (className: string, text = '') => {
 }
 
 /** The road as coloured stretches up to a share of its length. */
-export function bandsOf(path: Path, cuts: number[], colours: string[], upTo = 1, behind = 0): Band[] {
+export function bandsOf(path: Path, cuts: number[], colours: string[], upTo = 1, behind = 0, imagined: [number, number][] = []): Band[] {
   // On long trips neighbouring songs share a shade. Drawing those as one stretch keeps the line whole.
   const spans: { colour: string; start: number; end: number }[] = []
   for (const [i, end] of [...cuts.filter((c) => c < 0.9999), 1].entries()) {
@@ -65,12 +69,31 @@ export function bandsOf(path: Path, cuts: number[], colours: string[], upTo = 1,
     if (last?.colour === colour) last.end = end
     else spans.push({ colour, start: last?.end ?? 0, end })
   }
-  const road = spans.filter((s) => s.start < upTo && s.end > behind && s.end - s.start > 1e-6)
+  const road = dashed(spans, imagined).filter((s) => s.start < upTo && s.end > behind && s.end - s.start > 1e-6)
     .map((s) => ({ colour: s.colour, coords: path.slice(Math.max(s.start, behind), Math.min(s.end, upTo)) }))
   return behind > 0 ? [{ colour: BEHIND, coords: path.slice(0, behind) }, ...road] : road
 }
 
 const BEHIND = '#9aa1ad'
+
+interface Span { colour: string; start: number; end: number }
+/** Where there is no road in real life, the line is broken into dashes. */
+function dashed(spans: Span[], imagined: [number, number][]): Span[] {
+  return imagined.reduce((all, [from, to]) => {
+    const dash = (to - from) / Math.max(3, Math.round((to - from) * 60))
+    return all.flatMap((s) => {
+      if (s.end <= from || s.start >= to) return [s]
+      const out: Span[] = []
+      if (s.start < from) out.push({ ...s, end: from })
+      for (let at = from; at < to - 1e-9; at += dash) {
+        const [start, end] = [Math.max(s.start, at), Math.min(s.end, at + dash * 0.58)]
+        if (end > start) out.push({ ...s, start, end })
+      }
+      if (s.end > to) out.push({ ...s, start: to })
+      return out
+    })
+  }, spans)
+}
 
 const turn = (from: number, to: number, amount: number) => from + ((((to - from) % 360) + 540) % 360 - 180) * amount
 const mixNumber = (a: number, b: number, t: number) => a + (b - a) * t
@@ -91,8 +114,13 @@ function insets(map: DOMRect, cover: Rect[]): { padding: Padding; keepClear: Rec
 }
 
 export function TripMap(props: Props) {
-  const { provider, providerKey, traffic, path, from, mine, to, here, done, home, cuts, colours, breaks, theme, trip, traveller, walking, camera, onTraveller, speed, memories } = props
+  const { provider, providerKey, traffic, path, imagined, sea, from, mine, to, here, done, home, cuts, colours, breaks, theme, trip, traveller, walking, camera, onTraveller, speed, memories } = props
   const driving = !trip && here !== null
+  const onWater = (at: number) => !!sea?.some(([a, b]) => at >= a && at < b)
+  const flownOver = useJourney((j) => j.kind === 'fly' && onWater(j.at))
+  const sailing = driving ? onWater(done) : flownOver
+  // Where there is no road the line is dashed: ships' lanes, and roads that are only imagined.
+  const broken = useMemo(() => [...(imagined ?? []), ...(sea ?? [])], [imagined, sea])
   const box = useRef<HTMLDivElement>(null)
   const [map, setMap] = useState<MapEngine | null>(null)
   const [moverEl] = useState(() => element('mover'))
@@ -155,7 +183,7 @@ export function TripMap(props: Props) {
       const upTo = kind === 'draw' ? at : 1
       if (upTo !== drawn) {
         drawn = upTo
-        map.setRoute(bandsOf(path, cuts, colours, Math.max(upTo, 0.0001), behind))
+        map.setRoute(bandsOf(path, cuts, colours, Math.max(upTo, 0.0001), behind, broken))
       }
       if (!latest.current.here) mover.current?.move(path.at(kind ? at : 0))
       if (kind !== 'fly' || !map.flight) {
@@ -185,7 +213,7 @@ export function TripMap(props: Props) {
       if (last === 'fly' && kind !== 'fly') latest.current.onCamera('overview')
       last = kind
     })
-  }, [map, path, cuts, colours, behind, memories?.list])
+  }, [map, path, cuts, colours, behind, broken, memories?.list])
 
   useEffect(() => {
     if (!map) return
@@ -228,7 +256,8 @@ export function TripMap(props: Props) {
   // Rest stops on the way
   useEffect(() => {
     if (!map || !path) return
-    const pins = breaks.map((b) => map.pin(element('rest-pin', 'P'), path.at(cuts[b])))
+    // On a trip of weeks there would be more signs than road.
+    const pins = (breaks.length > 40 ? [] : breaks).map((b) => map.pin(element('rest-pin', 'P'), path.at(cuts[b])))
     return () => pins.forEach((p) => p.remove())
   }, [map, path, cuts, breaks])
 
@@ -259,7 +288,8 @@ export function TripMap(props: Props) {
       return
     }
     if (camera === 'follow' && here && path) {
-      const zoom = walking ? 17.3 : speed > 24 ? 14.8 : speed > 13 ? 15.6 : 16.5
+      // A trip across the world is drawn in broad strokes, so it is watched from higher up.
+      const zoom = sailing ? 7.5 : path.metres > 3_000_000 ? 9.5 : walking ? 17.3 : speed > 24 ? 14.8 : speed > 13 ? 15.6 : 16.5
       const bearing = path.bearing(done, walking ? 40 : Math.max(60, speed * 5))
       // The car sits low on the map, with the road ahead above it.
       const perPixel = (Math.cos((here[1] * Math.PI) / 180) * 40_075_016) / (512 * 2 ** zoom)
@@ -291,13 +321,13 @@ export function TripMap(props: Props) {
     // While travelling the card overlaps the bottom of the map, so the road stays clear of it.
     const under = trip ? 0 : 32
     map.fit(points, { top: padding.top + along, bottom: padding.bottom + along + under, left: padding.left + across, right: padding.right + across }, animate)
-  }, [map, camera, path, from, to, here, done, walking, home, trip?.cover, frame, memories?.list, memories?.chosen])
+  }, [map, camera, path, from, to, here, done, sailing, walking, home, trip?.cover, frame, memories?.list, memories?.chosen])
 
   return (
     <div className="map-wrap">
       <div className="map" ref={box} role="region" aria-label="Trip map" />
       {createPortal(
-        <button className="mover-button" onClick={onTraveller} aria-label="Change who is travelling">{driving && traveller === 'car' ? <CarFromAbove /> : <Traveller who={traveller} />}</button>,
+        <button className="mover-button" onClick={onTraveller} aria-label="Change who is travelling">{sailing ? (driving ? <ShipFromAbove /> : <Traveller who="sailboat" />) : driving && traveller === 'car' ? <CarFromAbove /> : <Traveller who={traveller} />}</button>,
         moverEl,
       )}
       {map && path && trip && <SongBoxes map={map} path={path} boxes={trip.boxes} changes={cuts} keepClear={keepClear} onOpen={trip.onOpen} />}
