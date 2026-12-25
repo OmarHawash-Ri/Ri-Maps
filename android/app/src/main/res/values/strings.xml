@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ri Maps</string>
+    <string name="title_activity_main">Ri Maps</string>
+    <string name="package_name">com.rimaps.app</string>
+    <string name="custom_url_scheme">com.rimaps.app</string>
+</resources>
