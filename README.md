@@ -1,17 +1,45 @@
+<div align="center">
+
+<img src="public/icon-192.png" width="88" alt="Ri Maps logo">
+
 # Ri Maps
-**Every trip, counted in songs.**
 
-[Website](https://omarhawash-ri.github.io/Ri-Maps/) · [Open the app](https://omarhawash-ri.github.io/Ri-Maps/app/) · [Download for Android and iPhone](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
+**Every trip, counted in songs.**<br>Say where you’re going, paste a playlist, and drive a road coloured by your music.
 
-Made by [Omar Hawash (Ri)](https://github.com/OmarHawash-Ri). You may use and change it, **but you must credit Ri Maps and link here**: see [NOTICE](NOTICE) and [LICENSE](LICENSE) (Apache 2.0).
+[**Website**](https://omarhawash-ri.github.io/Ri-Maps/) · [**Open the app**](https://omarhawash-ri.github.io/Ri-Maps/app/) · [**Download for Android and iPhone**](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
 
-Tells you how many **songs** away a place is, and plays music that lasts the walk or drive.
-One codebase makes the website, a single HTML file, the Android APK and the iPhone IPA (React, Vite, Capacitor).
+<img src="docs/images/demo.gif" width="300" alt="Typing Berlin and Paris, seeing 185 songs, picking a playlist and driving">
 
-The sign lists places on your route by song, the way a mileage sign lists them by miles. Every song is a stretch of
-road, on the map, in the song list and on the trip poster. See [DESIGN.md](DESIGN.md) for the rules behind that.
+</div>
 
-## Run the website
+## A look inside
+
+<img src="docs/images/day.jpg" width="100%" alt="Searching for Paris, Berlin to Paris as 185 songs, a turn timed to the music, and arriving while the last song plays">
+
+<img src="docs/images/night.jpg" width="100%" alt="The welcome screen, a trip in night mode, the night drive, and the map of streets where songs played">
+
+## Hang the trip on your wall
+
+<img src="docs/images/posters.jpg" width="100%" alt="Three trip posters: the route on top and the songs underneath">
+
+<sub>The songs, artists and covers in these pictures are made up for the demo.</sub>
+
+## What it does
+
+- **Songs, not minutes:** how many songs away a place is, and music that ends as you arrive.
+- **Any playlist:** paste a link from Spotify, YouTube, SoundCloud, Apple Music, Deezer and more, or add your own files.
+- **A road in colour:** every song is a stretch of the way, with its cover beside it.
+- **Turns in time:** a voice calls each turn, and says when one falls as a song ends.
+- **It keeps up:** skip a song and the road changes; miss a turn and it finds a new way.
+- **The long way:** take a longer route when you want one more song.
+- **Streets that remember:** a map of where each song played, kept on your phone.
+- **Posters:** your route and its songs, in a range of colour styles.
+
+## Credit
+
+Made by [Omar Hawash (Ri)](https://github.com/OmarHawash-Ri). You may use and change it, **but you must credit Ri Maps and link here**: see [NOTICE](NOTICE) and [LICENSE](LICENSE) (Apache 2.0). The design rules are in [DESIGN.md](DESIGN.md).
+
+## Run it yourself
 
     npm install
     npm run dev        # http://127.0.0.1:5173
@@ -35,7 +63,7 @@ The app has its own map, which needs no key. You can switch to Google Maps or Ya
 
 Posters and preview flights use the Ri map, because Google and Yandex don't allow copies of their maps.
 
-## Connect Spotify
+## Spotify sign-in (optional)
 
 1. Create an app at https://developer.spotify.com/dashboard (needs Spotify Premium) and pick the Web API.
 2. Add the redirect URIs you use:
@@ -49,7 +77,7 @@ Spotify's Personal tier allows the owner and up to five people added under User 
 ## Build the apps
 
 **Android** (JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set): `npm run apk`
-gives `android/app/build/outputs/apk/debug/app-debug.apk`.
+gives `android/app/build/outputs/apk/release/app-release.apk`.
 
 **iPhone**: `npm run ipa` builds `release/Ri-Maps.ipa` on Linux with [xtool](https://xtool.sh). Add `-- --install` to put it on a connected iPhone.
 You need Swift, xtool with its Darwin SDK, and to be signed in with `xtool auth`. The app's own code is in `iphone/`: the home screen, lock screen and
@@ -79,7 +107,7 @@ Extra map colours: [maptoposter](https://github.com/originalankur/maptoposter) (
 Animation: [GSAP](https://gsap.com) (standard no-charge licence). Icons: [Lucide](https://lucide.dev) (ISC). Type: [Geist](https://github.com/vercel/geist-font) (OFL).
 The redesign followed [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
 
-## Website
+## The front page
 
 `npm run site` builds the front page and the app into `site-dist/`: the page at `/`, the app at `/app/`, the Android app at `/download/`. Any static host can serve it. `SITE=https://your.domain npm run site` sets the address for link previews. Add `https://your.domain/app/callback` to the redirect addresses in the Spotify dashboard.
 
