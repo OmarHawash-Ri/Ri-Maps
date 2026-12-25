@@ -87,7 +87,7 @@ blockquote { max-width: 24em; padding: 17px 20px; border-radius: 18px 18px 18px 
 .get li p { margin-top: 4px; max-width: 31em; color: var(--soft); }
 .get li > :last-child { flex: none; min-width: 178px; }
 .soon { color: var(--soft); font-weight: 500; text-align: center; }
-.ask { padding-bottom: 120px; }
+.ask { padding-bottom: 0; }
 .ask h2 { margin-bottom: 26px; }
 details { border-top: 1px solid var(--line); }
 summary { display: flex; justify-content: space-between; gap: 20px; padding: 20px 0; font-size: 19px; font-weight: 550; letter-spacing: -.015em; list-style: none; cursor: pointer; }
@@ -95,6 +95,12 @@ summary::-webkit-details-marker { display: none; }
 summary::after { content: ''; flex: none; width: 11px; height: 11px; margin: 6px 6px 0 0; border: solid var(--soft); border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate 220ms var(--ease); }
 details[open] summary::after { rotate: -135deg; translate: 0 5px; }
 details p { padding: 0 40px 24px 0; max-width: 38em; color: var(--soft); }
+
+.maker { max-width: 940px; margin: auto; padding: 110px var(--edge) 110px; }
+.maker p { margin-top: 12px; color: var(--soft); }
+.maker ul { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; list-style: none; }
+.maker a { display: inline-flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 18px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-weight: 560; font-size: 16px; text-decoration: none; transition: transform 160ms var(--ease); }
+.maker a:hover { transform: translateY(-2px); }
 
 footer { display: flex; align-items: flex-start; gap: 36px; padding: 34px var(--edge) 44px; border-top: 1px solid var(--line); font-size: 14.5px; }
 footer p { flex: 1; max-width: 46em; color: var(--soft); }
