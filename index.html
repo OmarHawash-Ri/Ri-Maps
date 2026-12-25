@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ri Maps: every trip, counted in songs</title>
+<meta name="description" content="Say where you’re going, paste a playlist, and see how many songs away it is. Then follow a road coloured by your music.">
+<meta property="og:title" content="Berlin to Paris is 185 songs">
+<meta property="og:description" content="Ri Maps counts your trip in songs and colours the road with your music.">
+<meta property="og:image" content="https://omarhawash-ri.github.io/Ri-Maps/media/share.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/Ri-Maps/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/Ri-Maps/icon-192.png">
+<link rel="preload" href="/Ri-Maps/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/Ri-Maps/site.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="bar">
+  <a class="brand" href="/Ri-Maps/"><img src="/Ri-Maps/icon.svg" alt="" width="30" height="30">Ri Maps</a>
+  <nav aria-label="Page"><a href="#how">How it works</a><a href="#posters">Posters</a><a href="#get">Get it</a></nav>
+  <a class="button small" href="/Ri-Maps/app/">Open the app</a>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <div class="hero-text">
+      <h1>How many songs to <span class="turning" id="place">Paris?</span></h1>
+      <p>Ri Maps counts your trip in songs, then colours the road with them. Berlin to Paris is 185.</p>
+      <div class="go">
+        <a class="button" href="/Ri-Maps/app/">Open the app</a>
+        <a class="button quiet" href="#film">Watch the film</a>
+      </div>
+      <p class="fine">Free, with no account. Works in your browser.</p>
+    </div>
+    <figure class="phone phone--hero"><video muted playsinline preload="auto" poster="/Ri-Maps/media/type.jpg" data-reel="type music drive arrive" aria-label="The app: Berlin and Paris are typed in, a playlist is picked, and the drive begins"><source src="/Ri-Maps/media/type.mp4" type="video/mp4"></video></figure>
+  </section>
+
+  <section class="trip" id="how" aria-label="How it works">
+    <svg class="road" aria-hidden="true"><path class="road-bed"/><path class="road-line"/><g class="road-songs"></g><g class="road-car"><path d="M7 3.500C10 1.800 20 1.800 23 3.500c2.600 1.500 3.600 5 3.700 9L27 41c0 5-1.600 8.500-4 9.800-3 1.400-13 1.400-16 0C4.600 49.500 3 46 3 41l.3-28.500C3.400 8.500 4.400 5 7 3.500Z" fill="#1d2027" stroke="#fff" stroke-width="2.500"/><path d="M6.500 17.500C9 14.800 21 14.800 23.500 17.500L21.800 23.500C19 22.400 11 22.400 8.200 23.500Z" fill="#9fb4d6"/><path d="M8.200 40.500C11 41.500 19 41.500 21.800 40.500L22.800 44.500C20 46.300 10 46.300 7.200 44.500Z" fill="#7487a6"/></g></svg>
+
+    <article class="stop" style="--song:#d6336c">
+      <div class="stop-text"><i class="node"></i><h2>Say where you’re going</h2><p>Type a start and a destination. You get the time, the distance, and the number that matters: how many songs it takes. Take the long way if you want one more.</p></div>
+      <figure class="phone"><video muted loop playsinline preload="none" poster="/Ri-Maps/media/type.jpg" src="/Ri-Maps/media/type.mp4" aria-label="Typing Berlin and Paris, then 185 songs appear along the route"></video></figure>
+    </article>
+
+    <article class="stop" style="--song:#e8590c">
+      <div class="stop-text"><i class="node"></i><h2>Paste any playlist</h2><p>Copy the link from the service you already use. Ri Maps lines the songs up so the last one ends as you arrive.</p>
+        <form class="paste" id="paste"><label class="sr" for="link">Playlist link</label><input id="link" type="url" inputmode="url" placeholder="Paste a playlist link" autocomplete="off" required><button class="button">Plan with it</button></form>
+        <dl class="services"><div><dt>Counted to the second</dt><dd>YouTube, YouTube Music, SoundCloud, Deezer, Apple Music albums, your own files</dd></div><div><dt>Counted at 3½ minutes a song</dt><dd>Spotify, Apple Music playlists, TIDAL, Amazon Music and others that keep song lengths to themselves</dd></div></dl></div>
+      <figure class="phone"><video muted loop playsinline preload="none" poster="/Ri-Maps/media/music.jpg" src="/Ri-Maps/media/music.mp4" aria-label="A playlist is picked and its covers appear along the road"></video></figure>
+    </article>
+
+    <article class="stop" style="--song:#2f6fde">
+      <div class="stop-text"><i class="node"></i><h2>Follow your music there</h2><p>A voice calls every turn, and tells you when one falls right as a song ends. Skip a song and the road changes colour. Miss a turn and a new road is drawn.</p>
+        <blockquote>“In 200 metres, turn left onto Oakley Street, as Blue Umbrella ends.”</blockquote></div>
+      <figure class="phone"><video muted loop playsinline preload="none" poster="/Ri-Maps/media/drive.jpg" src="/Ri-Maps/media/drive.mp4" aria-label="Driving through Berlin with the next turn on top and the song below"></video></figure>
+    </article>
+
+    <article class="stop" style="--song:#7048c8">
+      <div class="stop-text"><i class="node"></i><h2>Stay until the song ends</h2><p>You’ve arrived, and there’s a minute left. The app waits with you. Later, your music map shows which street each song played on, kept on your phone and nowhere else.</p></div>
+      <figure class="phone"><video muted loop playsinline preload="none" poster="/Ri-Maps/media/arrive.jpg" src="/Ri-Maps/media/arrive.mp4" aria-label="Arriving in Paris while the last song plays out"></video></figure>
+    </article>
+  </section>
+
+  <section class="posters" id="posters">
+    <div><h2>Hang the trip on your wall</h2><p>Any trip becomes a poster: the way there on top, the songs you heard underneath. Pick a colour style and save it.</p></div>
+    <div class="wall">
+      <img src="/Ri-Maps/media/poster-london.jpg" alt="Poster in terracotta: Chelsea to the Royal Albert Hall, 2 songs" loading="lazy" width="800" height="1200">
+      <img src="/Ri-Maps/media/poster-berlin.jpg" alt="Poster: Berlin to Paris, 185 songs, with the first 50 listed under the map" loading="lazy" width="800" height="1200">
+      <img src="/Ri-Maps/media/poster-chartres.jpg" alt="Poster: Paris to Chartres, 23 songs" loading="lazy" width="800" height="1200">
+    </div>
+  </section>
+
+  <section class="film" id="film">
+    <h2>Berlin to Paris in 42 seconds</h2>
+    <video controls muted loop playsinline preload="none" poster="/Ri-Maps/media/film.jpg" src="/Ri-Maps/media/film.mp4"></video>
+    <p>Tap the speaker for sound.</p>
+  </section>
+
+  <section class="get" id="get">
+    <h2>Get Ri Maps</h2>
+    <ul>
+      <li><div><h3>In your browser</h3><p>Nothing to install. On an iPhone, tap Share, then Add to Home Screen.</p></div><a class="button" href="/Ri-Maps/app/">Open the app</a></li>
+      <li><div><h3><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M2 18a10 10 0 0 1 20 0ZM7.500 15.300a1.100 1.100 0 1 0 0-2.200 1.100 1.100 0 0 0 0 2.200Zm9 0a1.100 1.100 0 1 0 0-2.200 1.100 1.100 0 0 0 0 2.200Z" fill-rule="evenodd"/><path d="m7 10-2-3.500M17 10l2-3.500" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/></svg>Android</h3><p>Download the app file and open it. Your phone will ask you to allow it. It isn’t in the Play Store yet.</p></div><a class="button" href="https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest/download/Ri-Maps.apk"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M2 18a10 10 0 0 1 20 0ZM7.500 15.300a1.100 1.100 0 1 0 0-2.200 1.100 1.100 0 0 0 0 2.200Zm9 0a1.100 1.100 0 1 0 0-2.200 1.100 1.100 0 0 0 0 2.200Z" fill-rule="evenodd"/><path d="m7 10-2-3.500M17 10l2-3.500" stroke="currentColor" stroke-width="1.600" stroke-linecap="round"/></svg>Download, 11 MB</a></li>
+      <li><div><h3><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>iPhone</h3><p>The full app, with Apple’s map, widgets and spoken turns. It isn’t in the App Store yet, so you install the file yourself with AltStore or Sideloadly. On a free Apple account it needs renewing every 7 days.</p></div><a class="button" href="https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.040-2.040.027-3.910 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.090 1.013 1.454 2.208 3.090 3.792 3.039 1.520-.065 2.090-.987 3.935-.987 1.831 0 2.350.987 3.960.948 1.637-.026 2.676-1.480 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.220-4.857-.026-3.040 2.480-4.494 2.597-4.559-1.429-2.090-3.623-2.324-4.390-2.376-2-.156-3.675 1.090-4.610 1.090zM15.530 3.830c.843-1.012 1.400-2.427 1.245-3.830-1.207.052-2.662.805-3.532 1.818-.780.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>Get it on GitHub</a></li>
+    </ul>
+  </section>
+
+  <section class="ask">
+    <h2>Good to know</h2>
+    <details><summary>Is it free?</summary><p>Yes. There is no account and there are no ads.</p></details>
+    <details><summary>Why can’t it read my Spotify songs?</summary><p>Spotify only lets a new app connect five people. So for now a Spotify link brings its name and cover, songs are counted at 3½ minutes each, and the playlist opens in Spotify when you start.</p></details>
+    <details><summary>Where does my location go?</summary><p>It stays on your device while you drive. To find a route, your start and destination are sent to the map services that work it out. The <a href="/Ri-Maps/privacy.html">privacy page</a> names each one.</p></details>
+    <details><summary>Does it know about traffic?</summary><p>Not yet. Times are for a clear road, and you can add minutes yourself before you go.</p></details>
+    <details><summary>Can I use it while I drive?</summary><p>Set it up before you leave, put the phone in a holder, and let the voice do the rest. The road always comes first.</p></details>
+  </section>
+</main>
+
+<footer>
+  <a class="brand" href="/Ri-Maps/"><img src="/Ri-Maps/icon.svg" alt="" width="26" height="26">Ri Maps</a>
+  <p>Maps © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://openfreemap.org">OpenFreeMap</a>, <a href="https://www.openmaptiles.org/">OpenMapTiles</a>. Songs in the pictures are made up. Service names belong to their owners, who have no part in Ri Maps.</p>
+  <a href="https://github.com/OmarHawash-Ri/Ri-Maps">Made by Ri · Source</a>
+  <a href="/Ri-Maps/privacy.html">Privacy</a>
+</footer>
+<script src="/Ri-Maps/site.js" defer></script>
+</body>
+</html>
