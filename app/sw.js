@@ -1,5 +1,5 @@
-const VERSION = 'e40f1bd234'
-const FILES = ["/app/","/app/icon.svg","/app/manifest.webmanifest","/app/assets/index-mYl8mqWm.js","/app/assets/chart-DPB5sPv0.js","/app/assets/grand-PdP05qxN.js","/app/assets/location-button-DtKky2Ub.js","/app/assets/web-0urUXE9m.js","/app/assets/web-BeLK_fAK.js","/app/assets/web-ByKg7gHc.js","/app/assets/web-CGGf9IFv.js","/app/assets/web-CcMG0uMr.js","/app/assets/web-bmEy4YoE.js","/app/assets/web-tA995yUT.js","/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2","/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2","/app/assets/index-Ba72MzZY.css","/app/assets/maplibre-gl-worker-BPA7b1nu.js"]
+const VERSION = '034020b8ec'
+const FILES = ["/app/","/app/icon.svg","/app/manifest.webmanifest","/app/assets/index-CjYqcTgK.js","/app/assets/chart-DPB5sPv0.js","/app/assets/grand-PdP05qxN.js","/app/assets/location-button-BFMZeqHC.js","/app/assets/web-8STZ9r3J.js","/app/assets/web-B8jSqnoz.js","/app/assets/web-BlMwsmjK.js","/app/assets/web-BqxI31jG.js","/app/assets/web-D0eOah5h.js","/app/assets/web-DHt9dQVq.js","/app/assets/web-Dx9Estz8.js","/app/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2","/app/assets/geist-latin-wght-normal-BgDaEnEv.woff2","/app/assets/index-Do93JMY0.css","/app/assets/maplibre-gl-worker-BPA7b1nu.js"]
 // Lets the website open without a connection. FILES and VERSION are filled in by the build.
 const CACHE = `ri-maps-${VERSION}`
 
