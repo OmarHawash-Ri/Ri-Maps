@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Ri Maps: trips in songs",
+  "version": "0.1.0",
+  "description": "Shows how many songs long a trip is, next to the travel times on Google Maps and Yandex Maps.",
+  "icons": { "128": "icon128.png" },
+  "action": { "default_popup": "popup.html", "default_title": "Ri Maps" },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.google.com/maps*",
+        "https://yandex.com/maps*", "https://yandex.ru/maps*", "https://yandex.com.tr/harita*", "https://yandex.com.tr/maps*",
+        "https://yandex.kz/maps*", "https://yandex.by/maps*", "https://yandex.uz/maps*"
+      ],
+      "js": ["duration.js", "content.js"],
+      "css": ["content.css"]
+    }
+  ]
+}

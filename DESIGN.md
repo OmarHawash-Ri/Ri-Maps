@@ -1,0 +1,43 @@
+# Ri Maps design
+
+**Product.** Tells people who are about to walk or drive how many songs away a place is, and plays them.
+**Character.** Serious, calm, exact.
+**World.** A navigation app's map and a record's track list.
+**Moments.** The map itself, the song count, and your music as covers.
+**Signature.** Every place says how many songs away it is, in brass.
+
+## Colour
+
+Graphite and ink, with one brass accent. No green anywhere in the app, its icon or its widgets.
+
+| Use | Light | Dark |
+| --- | --- | --- |
+| Background | `#ffffff` | `#16181c` |
+| Text | `#14161a` | `#f2f1ee` |
+| Main button | ink `#16181d` | bone `#f1eee7` |
+| Accent | `#84601f` | `#d6b36a` |
+| Route | one colour per song, from a set of five (`src/colour.ts`). Over 24 songs, 24 stretches share the colours, and the songs around the one playing keep their own | same |
+| Road behind you | `#9aa1ad` | same |
+
+Hyper road trip swaps the main button to rust `#8c3f1d`.
+
+## Type and shape
+
+- Geist (bundled), weights 400 to 600, compact sizes and small corner radii. Only the song count is large.
+- Surfaces are separated by tone and hairlines. No outlines, road-sign frames or tilted squares.
+- Spotify covers are shown as they are, with the source named.
+
+## Screens
+
+- **Home.** The map fills the top: OpenFreeMap's Bright style, recoloured for day and night (`src/atlas.ts`). Below it a
+  sheet with search, the starting place, nearby chips, your music and your places.
+- **Trip.** From and Destination on the map. Below: the song count with time and arrival, the ways there with the covers
+  each one takes, the music, one play button. Each song's cover sits by its own stretch of road.
+- **Travelling.** The map fills the screen. On top, the next turn and where it falls in the music, turning the song's colour
+  when it is time. Below, the song with its controls and the turn marked on its bar, then time left and End.
+- **Arrived.** The song may play to its end, with its time left.
+- **Music map.** Streets in the colours of the songs that played there. Stored on the device only.
+
+## Icon
+
+A map pin that is the head of a music note, solid brass on graphite.

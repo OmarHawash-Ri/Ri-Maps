@@ -5,3 +5,6 @@ dist
 *.keystore
 *.jks
 release
+dist-html
+site-dist
+android/keys

@@ -1,70 +1,244 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { App as Phone } from '@capacitor/app'
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { Geolocation } from '@capacitor/geolocation'
-import { arrivalNote, clock, duration, estimateSongs, planTrip, songAt, songsLeft, type FillMode } from './engine'
-import { distance, fetchRoute, progressOn, type LngLat, type Mode, type Place, type Route } from './geo'
+import { ArrowLeft, ChevronRight, Image as ImageIcon, ListMusic, Layers, LocateFixed, Minus, Play, Plus, SlidersHorizontal, Music2, Navigation, Route as RouteIcon, Settings2, Volume2, VolumeX } from 'lucide-react'
+import { roadColours, songColour } from './colour'
+import { Dialog } from './Dialog'
+import { arrivalNote, breaksAfter, duration, estimateSongs, milestone, planTrip, songAt, type FillMode, type Track } from './engine'
+import { along, distance, fetchGoogleRoute, fetchLongWay, fetchWays, mapLinks, metresBetween, progressOn, searchPlaces, usesMiles, type LngLat, type Mode, type Path, type Place, type Route } from './geo'
+import { NowPlaying, StayForIt, TurnBanner } from './Drive'
+import { remember, type Memory } from './memories'
+import { MusicMap } from './MusicMap'
+import { carryOn, lineUp, planOf, retime, startOf } from './ride'
+import { ahead, announce, roadAt, songCue } from './turns'
+import { hush, say, wake } from './voice'
+import { Ways, type Way } from './Ways'
+import { arriveNotice, cancelNotice } from './notify'
+import { tripUrl } from './youtube'
+import { Welcome } from './Welcome'
+import { bump, cheer } from './haptics'
+import { calm, journey, useJourney } from './journey'
+import { BUILT_IN } from './keys'
+import { appleAvailable } from './map/apple'
+import { suggestVibe, VIBES, type VibeId } from './kinds'
+import { readLink, serviceOf, unread } from './links'
+import { Home, type Saved } from './Home'
+import { listFiles } from './library'
+import type { Provider } from './map/types'
+import { pickTheme } from './mapThemes'
 import { MusicPicker, type Music } from './MusicPicker'
 import { PlaceField } from './PlaceField'
+import { pickSongs, type Rect } from './placeBoxes'
 import { player } from './player'
+import { PosterDialog } from './PosterDialog'
+import { Road } from './Road'
+import { Settings } from './Settings'
+import { dayPart, useDark, useSetting, type Theme } from './settings'
+import { Cover, Modes, Trip } from './Trip'
+import { songsWord } from './words'
+import type { SongBox } from './SongBoxes'
 import * as spotify from './spotify'
-import { TripMap } from './TripMap'
+import { syncNow, useSynced } from './synced'
+import { useStops } from './stops'
+import { tripCard, type CardTrip } from './tripCard'
+import { TripMap, type Camera } from './TripMap'
+import { Line } from './TripOptions'
 
 const HERE = 'My location'
-const OFF_ROUTE_METRES = 250
-const songsWord = (n: number) => (n === 1 ? 'song' : 'songs')
-type Routes = Record<Mode, Route | null>
+/** Further from the road than this and it is a different road. */
+const OFF_ROUTE = { drive: 60, walk: 40 }
+/** Close enough to say you are there. */
+const THERE = { drive: 45, walk: 25 }
+const SPOTIFY_EVERY_MS = 10_000
+/** Google's traffic times go out of date. */
+const TRAFFIC_FRESH_MS = 15 * 60_000
+const native = Capacitor.isNativePlatform()
+
+/** `partial`: found on the way, for one mode only. */
+interface SavedRoutes { key: string; ways: Record<Mode, Route[]>; pick: Record<Mode, number>; live?: boolean; made?: number; partial?: boolean }
+interface Fix { at: LngLat; accuracy: number; speed: number | null }
+type Sheet = 'music' | 'settings' | 'poster' | 'options' | 'songs' | null
 
 export function App() {
-  const [from, setFrom] = useState<Place | null>(null)
-  const [to, setTo] = useState<Place | null>(null)
-  const [mode, setMode] = useState<Mode>('drive')
-  const [routes, setRoutes] = useState<Routes | null>(null)
-  const [extraMin, setExtraMin] = useState(0)
-  const [music, setMusic] = useState<Music | null>(null)
-  const [fill, setFill] = useState<FillMode>('fit')
-  const [seed, setSeed] = useState(1)
-  const [picking, setPicking] = useState(false)
+  // The trip is remembered, so closing the app on the way doesn't lose it.
+  const [from, setFrom] = useSetting<Place | null>('trip.from', null)
+  // The number goes up when the welcome is worth seeing again, so an update plays it once.
+  const [welcomed, setWelcomed] = useSetting('welcomed.2', false)
+  const [to, setTo] = useSetting<Place | null>('trip.to', null)
+  const [mode, setMode] = useSetting<Mode>('trip.mode', 'drive')
+  const [routes, setRoutes] = useSetting<SavedRoutes | null>('trip.ways', null)
+  const [extraMin, setExtraMin] = useSetting('trip.extra', 0)
+  const [music, setMusic] = useSetting<Music | null>('trip.music', null)
+  const [fill, setFill] = useSetting<FillMode>('trip.fill', 'fit')
+  const [seed, setSeed] = useSetting('trip.seed', 1)
+  const [hyper, setHyper] = useSetting('trip.hyper', false)
+  const [genre, setGenre] = useSetting<string | null>('trip.genre', null)
+  const [travelling, setTravelling] = useSetting('trip.on', false)
+  /** The songs of the trip under way, with the lengths they really got. */
+  const [line, setLine] = useSetting<Track[] | null>('trip.line', null)
+  /** Songs heard before the route was last redrawn, so each song keeps its colour. */
+  const [shift, setShift] = useSetting('trip.shift', 0)
+  const [there, setThere] = useSetting('trip.there', false)
+  const [voice, setVoice] = useSetting('voice', true)
+  const [memories, setMemories] = useSetting<Memory[]>('memories', [])
+  const [keeping, setKeeping] = useSetting('memories.on', true)
+  const [musicMap, setMusicMap] = useState(false)
+  /** Which box is being typed in on the home screen. */
+  const [typing, setTyping] = useState<'from' | 'to' | null>(null)
+  const [memory, setMemory] = useState(0)
+  const [placeVibe, setPlaceVibe] = useSetting<VibeId | null>('trip.vibe', null)
+
+  const [saved, setSaved] = useSetting<Saved>('places', {})
+  const [recents, setRecents] = useSetting<Place[]>('recents', [])
+  const [home, setHome] = useSetting<LngLat | null>('home', null)
+  const [theme, setTheme] = useSetting<Theme>('theme', 'auto')
+  const [mapStyle, setMapStyle] = useSetting('map', 'auto')
+  const [chosenProvider, setProvider] = useSetting<Provider>('map.provider', appleAvailable ? 'apple' : 'ri')
+  const [showTraffic, setShowTraffic] = useSetting('map.traffic', !appleAvailable)
+  const [chosenTraveller, setTraveller] = useSetting('traveller', '')
+  const traveller = chosenTraveller || (mode === 'walk' ? 'walker' : 'car')
+
+  const [vibe, setVibe] = useState<VibeId | null>(null)
+  const [sheet, setSheet] = useState<Sheet>(null)
   const [connected, setConnected] = useState(spotify.isConnected)
-  const [travelling, setTravelling] = useState(false)
-  const [here, setHere] = useState<LngLat | null>(null)
+  const [fix, setFix] = useState<Fix | null>(null)
+  const here = fix?.at ?? null
+  const [remote, setRemote] = useState<spotify.Playing | null>(null)
+  const [looking, setLooking] = useState(false)
   /** Share of the route already travelled, 0 to 1. */
   const [done, setDone] = useState(0)
+  const [camera, setCamera] = useState<Camera>('overview')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [fault, setFault] = useState('')
   const [notice, setNotice] = useState<{ text: string; url?: string } | null>(null)
   const playing = useSyncExternalStore(player.subscribe, player.snapshot)
+  const flying = useJourney((j) => j.kind === 'fly')
+
+  // Only maps the app was built with a key for. Nobody is asked to type one.
+  const keys = BUILT_IN
+  const wanted: Provider = (chosenProvider === 'apple' ? appleAvailable : chosenProvider !== 'ri' && keys[chosenProvider]) ? chosenProvider : 'ri'
+  const provider: Provider = fault ? 'ri' : wanted
+  const part = dayPart(new Date().getHours())
+  const mapTheme = pickTheme(provider === 'ri' ? mapStyle : 'auto', useDark(theme))
 
   const fail = useCallback((e: unknown) => {
-    setError(e instanceof TypeError ? 'You seem to be offline.' : (e as Error).message)
+    setError(e instanceof TypeError ? 'You seem to be offline' : (e as Error).message)
     setConnected(spotify.isConnected())
   }, [])
 
-  useEffect(() => {
-    spotify.listenForLogin(() => { setConnected(true); setPicking(true) }, fail)
-  }, [fail])
+  const onTrip = useRef(travelling)
+  onTrip.current = travelling
 
-  const locate = useCallback(async () => {
-    setBusy('Finding you…')
+  /** `quiet`: asked on the app's own initiative, so a refusal is not reported. */
+  const locate = useCallback(async (quiet = false) => {
+    if (!quiet) setBusy('Finding you')
     setError('')
     try {
       const { coords } = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15_000 })
-      setFrom({ name: HERE, detail: '', at: [coords.longitude, coords.latitude] })
+      const at: LngLat = [coords.longitude, coords.latitude]
+      // Under way, the start of the trip is history.
+      if (!onTrip.current) setFrom((old) => (old?.name === HERE && metresBetween(old.at, at) < 100 ? old : { name: HERE, detail: '', at }))
     } catch {
-      setError('Your location isn’t available. Type a starting place instead.')
+      if (!quiet) setError('Your location isn’t available. Type a starting place instead')
     }
     setBusy('')
   }, [])
 
+  // The website's front page hands over a playlist link. It sits behind a #, so no server ever sees it.
   useEffect(() => {
-    setRoutes(null)
+    const link = new URLSearchParams(location.hash.slice(1)).get('playlist')
+    if (!link || native) return
+    history.replaceState(null, '', location.pathname + location.search)
+    setWelcomed(true)
+    void readLink(link).then((m) => { setMusic(m); setGenre(null) }, fail)
+  }, [])
+
+  useEffect(() => {
+    spotify.listenForLogin(() => { setConnected(true); setSheet('music'); void syncNow(fail) }, fail)
+    // Files live in their own storage, so the saved list may be out of date.
+    if (music?.kind === 'files') void listFiles().then((tracks) => setMusic(tracks.length ? { ...music, tracks } : null), () => {})
+    // Start from where the traveller is. The phone app asks once; a website is only asked about if it was already allowed.
+    if (!travelling && (!from || from.name === HERE)) {
+      void (native ? Promise.resolve(true) : navigator.permissions?.query({ name: 'geolocation' }).then((p) => p.state === 'granted', () => false) ?? Promise.resolve(false)).then(
+        (allowed) => {
+          if (allowed) void locate(true)
+        },
+      )
+    }
+    if (!home) {
+      // Open near the traveller's time zone, without asking where they are.
+      const city = Intl.DateTimeFormat().resolvedOptions().timeZone.split('/').slice(1).pop()?.replace(/_/g, ' ')
+      if (city) searchPlaces(city, null, new AbortController().signal).then((found) => found[0] && setHome(found[0].at), () => {})
+    }
+  }, [])
+
+  useEffect(() => {
+    if (native) void SystemBars.setStyle({ style: mapTheme.dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {})
+  }, [mapTheme.dark])
+
+  // After a sync, the chosen playlist picks up its new songs.
+  const { library } = useSynced(connected, fail)
+  useEffect(() => {
+    if (music?.kind !== 'spotify') return
+    const list = library?.lists.find((l) => l.name === music.name)
+    if (list?.tracks.length && list.tracks.map((t) => t.id).join() !== music.tracks.map((t) => t.id).join()) setMusic({ ...music, tracks: list.tracks })
+  }, [library])
+
+  // Android's back button closes what is open, then steps out of the trip, then leaves.
+  const back = useRef(() => {})
+  back.current = () => {
+    if (sheet) setSheet(null)
+    else if (musicMap) setMusicMap(false)
+    else if (to && !travelling) setTo(null)
+    else void Phone.minimizeApp()
+  }
+  useEffect(() => {
+    if (native) void Phone.addListener('backButton', () => back.current())
+  }, [])
+
+  function goTo(place: Place | null, suggested?: VibeId) {
+    setTyping(null)
+    setTo(place)
+    setPlaceVibe(suggested ?? null)
+    setCamera('overview')
+    if (!place) return
+    setRecents([place, ...recents.filter((r) => r.name !== place.name)].slice(0, 5))
+    if (!from) void locate()
+    scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' })
+  }
+
+  // With Google chosen, the trip is timed with Google's traffic.
+  const google = provider === 'google' ? keys.google : ''
+  const key = from && to ? `${from.at}|${to.at}|${google ? 'google' : 'open'}` : ''
+  const fresh = routes?.key === key && (!routes.live || Date.now() - (routes.made ?? 0) < TRAFFIC_FRESH_MS)
+  useEffect(() => {
+    if (!key || fresh) return
     setNotice(null)
-    if (!from || !to) return
     const abort = new AbortController()
-    setBusy('Working out the trip…')
+    let live = !!google
+    setBusy('Measuring the trip')
     setError('')
-    Promise.all([fetchRoute('walk', from.at, to.at, abort.signal), fetchRoute('drive', from.at, to.at, abort.signal)])
+    const measure = async (m: Mode): Promise<Route[]> => {
+      if (google) {
+        try {
+          const found = await fetchGoogleRoute(m, from!.at, to!.at, google, abort.signal)
+          return found ? [found] : []
+        } catch (e) {
+          if (abort.signal.aborted) throw e
+          live = false
+        }
+      }
+      return fetchWays(m, from!.at, to!.at, abort.signal)
+    }
+    Promise.all([measure('walk'), measure('drive')])
       .then(([walk, drive]) => {
-        setRoutes({ walk, drive })
-        if (!walk && !drive) setError('There is no road or path between these places.')
+        setRoutes({ key, ways: { walk, drive }, pick: { walk: 0, drive: 0 }, live, made: Date.now() })
+        if (google && !live) setNotice({ text: 'Google couldn’t give directions for this key, so times are without traffic' })
+        if (!walk.length && !drive.length) setError('There is no road or path between these places')
+        else if (!drive.length) setMode('walk')
+        else if (!walk.length) setMode('drive')
       })
       .catch((e) => !abort.signal.aborted && fail(e))
       .finally(() => !abort.signal.aborted && setBusy(''))
@@ -72,215 +246,785 @@ export function App() {
       abort.abort()
       setBusy('')
     }
-  }, [from, to, fail])
+  }, [key, !routes])
 
-  const route = routes?.[mode] ?? null
+  const ways = routes?.key === key ? routes.ways[mode] : []
+  const pick = routes?.key === key ? routes.pick[mode] : 0
+  const route = ways[pick] ?? null
+  const liveTraffic = !!route && !!routes?.live
   const tripMs = route ? Math.max(60_000, route.ms + extraMin * 60_000) : 0
-  const plan = useMemo(
-    () => (music && tripMs ? planTrip(music.tracks, tripMs, fill, seed) : null),
-    [music, tripMs, fill, seed],
+  const genres = useMemo(
+    () => (music?.kind === 'files' ? [...new Set(music.tracks.flatMap((t) => t.genre ?? []))].sort() : []),
+    [music],
   )
+  const tracks = useMemo(() => {
+    const matching = music?.tracks.filter((t) => t.genre === genre) ?? []
+    return genre && matching.length ? matching : (music?.tracks ?? [])
+  }, [music, genre])
+  // Another service plays its list from the top, in its own order, so the trip counts it that way too.
+  const order: FillMode = music?.kind === 'link' ? 'order' : fill
+  const plan = useMemo(
+    () => (!tripMs ? null : travelling && line?.length ? planOf(line, tripMs) : tracks.length ? planTrip(tracks, tripMs, order, seed) : null),
+    [tracks, tripMs, order, seed, travelling, line],
+  )
+  const breaks = useMemo(() => (hyper && plan ? breaksAfter(plan) : []), [hyper, plan])
   const count = plan?.songs.length || (tripMs ? estimateSongs(tripMs) : 0)
-
   const cuts = useMemo(() => {
     if (!tripMs) return []
     if (!plan) return Array.from({ length: count - 1 }, (_, i) => (i + 1) / count)
     let end = 0
     return plan.songs.slice(0, -1).map((s) => (end += s.ms) / tripMs)
   }, [plan, count, tripMs])
+  const path = useMemo(() => (route ? along(route.line) : null), [route])
+
+  const planning = to !== null && !travelling
+  const wide = innerWidth >= 860
+  const room = wide ? 12 : innerHeight < 700 ? 6 : 8
+  const boxed = useMemo(() => pickSongs(count, breaks, room), [count, breaks, room])
+  const boxedCuts = useMemo(() => boxed.filter((i) => i > 0).map((i) => i - 1), [boxed])
+  const stops = useStops(path, cuts, [to?.name ?? '', from?.name ?? ''], planning ? boxedCuts : undefined)
 
   const countFor = (m: Mode) => {
-    if (m === mode) return count
-    const r = routes?.[m]
+    if (m === mode && route) return count
+    const r = routes?.key === key ? routes.ways[m][0] : null
     if (!r) return null
     const ms = Math.max(60_000, r.ms + extraMin * 60_000)
-    return (music && planTrip(music.tracks, ms, fill, seed).songs.length) || estimateSongs(ms)
+    return planTrip(tracks, ms, order, seed).songs.length || estimateSongs(ms)
   }
 
-  // Follow the traveller while a trip is on.
+  // A new route is drawn song by song while the sign counts along.
+  useLayoutEffect(() => {
+    if (path && !travelling) journey.run('draw', Math.min(1.8, 0.9 + count * 0.06))
+  }, [path])
+
+  // Follow the traveller while a trip is on, and keep the screen awake for the turns.
   useEffect(() => {
-    if (!travelling) return
-    const watch = Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 30_000 }, (pos) => {
-      if (pos) setHere([pos.coords.longitude, pos.coords.latitude])
-    })
-    watch.catch(() => setError('Your location isn’t available, so the countdown can’t follow you.'))
-    let lock: WakeLockSentinel | undefined
+    if (!travelling) {
+      setDone(0)
+      setFix(null)
+      setCamera('overview')
+      return
+    }
+    if (there) return
+    setCamera('follow')
     let over = false
-    navigator.wakeLock?.request('screen').then((l) => (over ? void l.release() : (lock = l)), () => {})
+    let watch: Promise<string> | undefined
+    let again: ReturnType<typeof setTimeout> | undefined
+    const stop = () => void watch?.then((id) => Geolocation.clearWatch({ id })).catch(() => {})
+    const lost = (code = '') => {
+      if (over) return
+      stop()
+      watch = undefined
+      // Turned off for the app: asking again won't help. No signal, as in a garage: keep trying.
+      if (/(^1|000[3789])$/.test(code)) return setError('Your location is off for Ri Maps, so turns and songs can’t follow you. Turn it on in your phone’s settings')
+      clearTimeout(again)
+      again = setTimeout(follow, 3000)
+    }
+    const follow = () => {
+      if (over) return
+      // Without an interval Android only reports as often as the timeout.
+      watch = Geolocation.watchPosition({ enableHighAccuracy: true, timeout: 30_000, interval: 1000, minimumUpdateInterval: 1000 }, (pos, err) => {
+        if (over) return
+        if (pos) setFix({ at: [pos.coords.longitude, pos.coords.latitude], accuracy: pos.coords.accuracy, speed: pos.coords.speed })
+        else if (err) lost(String(err.code ?? ''))
+      })
+      watch.catch((e) => lost(String(e?.code ?? '')))
+    }
+    follow()
+    // The lock is dropped whenever another app comes to the front, Spotify included.
+    let lock: WakeLockSentinel | undefined
+    const stayAwake = () => {
+      if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').then((l) => (over ? void l.release() : (lock = l)), () => {})
+    }
+    stayAwake()
+    document.addEventListener('visibilitychange', stayAwake)
     return () => {
       over = true
-      void watch.then((id) => Geolocation.clearWatch({ id })).catch(() => {})
+      clearTimeout(again)
+      stop()
+      document.removeEventListener('visibilitychange', stayAwake)
       void lock?.release()
-      setHere(null)
     }
-  }, [travelling])
+  }, [travelling, there])
 
-  const position = useMemo(() => (here && route ? progressOn(route.line, here) : null), [here, route])
-  const onRoute = position !== null && position.offMetres <= OFF_ROUTE_METRES
+  const doneNow = useRef(done)
+  doneNow.current = done
+  const position = useMemo(() => (here && route ? progressOn(route.line, here, travelling && doneNow.current > 0 ? doneNow.current : undefined) : null), [here, route])
+  const onRoute = position !== null && position.offMetres <= OFF_ROUTE[mode]
   useEffect(() => {
-    if (!travelling) setDone(0)
-    else if (position && onRoute) setDone(position.fraction) // off the route, keep the last count
+    if (travelling && position && onRoute) setDone(position.fraction) // off the route, keep the last count
   }, [travelling, position, onRoute])
-  const arrived = done > 0.985
-  const remainingMs = tripMs * (1 - done)
-  const shown = arrived ? 0 : travelling ? songsLeft(plan, tripMs, remainingMs) : count
-  const current = playing.index >= 0 ? playing.index : travelling && plan?.songs.length ? songAt(plan, tripMs - remainingMs) : -1
+
+  const arrived = travelling && there
+  const elapsed = tripMs * done
+  const roadSong = travelling && plan?.songs.length ? songAt(plan, elapsed) : -1
+  // What is really playing decides, wherever the app can know it. Otherwise it goes by the road.
+  const heard = useMemo(() => {
+    if (music?.kind === 'files') return playing.index
+    if (music?.kind !== 'spotify' || !remote || !line) return -1
+    return line.reduce((best, s, i) => (s.id === remote.id && (best < 0 || Math.abs(i - roadSong) < Math.abs(best - roadSong)) ? i : best), -1)
+  }, [music?.kind, playing.index, remote?.id, line])
+  const current = travelling && heard >= 0 ? heard : roadSong
+  const colours = useMemo(() => roadColours(count, travelling ? current : -1, shift), [count, travelling, current, shift])
+  const songStart = current > 0 ? (cuts[current - 1] ?? done) : 0
+  const songEnd = cuts[current] ?? 1
+  const within = current >= 0 && songEnd > songStart ? Math.min(1, Math.max(0, (done - songStart) / (songEnd - songStart))) : 0
+  const passed = travelling ? Math.max(cuts.filter((c) => c <= done).length, heard) : 0
+
+  // A song that starts early or late moves the ones after it along the road.
+  useEffect(() => {
+    if (!travelling || there || !line || heard < 1 || !fix) return
+    // It may have been playing for a while, if the app was in the background when it began.
+    const began = elapsed - (remote && line[heard] ? Math.max(0, (line[heard].full ?? line[heard].ms) - remote.left + Date.now() - remote.read) : 0)
+    let next = Math.abs(startOf(line, heard) - began) > 4000 ? retime(line, heard, began) : line
+    if (music?.kind === 'files' && line.length - heard < 4) {
+      next = lineUp(next, tracks)
+      player.renumber(next, heard)
+    }
+    if (next !== line) setLine(next)
+  }, [heard])
+
+  const felt = useRef(0)
+  useEffect(() => {
+    if (travelling && passed > felt.current) bump()
+    felt.current = passed
+  }, [passed, travelling])
+
+  // The street each song played on is kept as the next one starts.
+  const share = position && onRoute ? position.fraction : done
+  const stretch = useRef<{ song: Track; colour: string; at: number; path: Path; route: Route } | null>(null)
+  const keepStretch = (until: number) => {
+    const s = stretch.current
+    stretch.current = null
+    if (!s || !keeping || (until - s.at) * s.path.metres < 60) return
+    setMemories((all) => remember(all, {
+      title: s.song.title, artist: s.song.artist, image: s.song.image, colour: s.colour,
+      street: roadAt(s.route.turns ?? [], ((s.at + until) / 2) * s.path.metres), line: s.path.slice(s.at, until),
+    }))
+  }
+  const located = fix !== null
+  useEffect(() => {
+    keepStretch(share)
+    const song = (line ?? plan?.songs)?.[current]
+    if (travelling && !there && located && path && route && song) stretch.current = { song, colour: songColour(current + shift), at: share, path, route }
+  }, [travelling, there, located, path, current])
+
+  // Turns, on the banner and aloud
+  const turns = route?.turns ?? []
+  const covered = path ? path.metres * done : 0
+  const upcoming = travelling && !there && turns.length ? ahead(turns, covered) : null
+  const toTurn = upcoming ? upcoming.turn.m - covered : 0
+  const speed = fix?.speed ?? (route ? route.metres / (route.ms / 1000) : 0)
+  const turnNow = !!upcoming && toTurn <= (mode === 'walk' ? 15 : Math.max(35, speed * 4))
+  const turnShare = upcoming && path ? upcoming.turn.m / path.metres : null
+  const said = useRef(new Set<string>())
+  useEffect(() => void said.current.clear(), [path])
+  useEffect(() => {
+    if (!travelling || there || !located || !path || !onRoute) return
+    const text = announce(turns, covered, speed, mode, usesMiles, said.current, (t) => songCue(plan, t.m / path.metres))
+    if (text && voice) say(text)
+  }, [covered, located, onRoute])
+
+  // There: the last song may play to its end.
+  useEffect(() => {
+    if (!travelling || there || !route || !to || !fix) return
+    const close = (onRoute && route.metres * (1 - done) < THERE[mode]) || metresBetween(fix.at, to.at) < THERE[mode]
+    if (!close) return
+    setThere(true)
+    cheer()
+    void cancelNotice()
+    player.lastSong = true
+    last.current = remote?.id ?? ''
+    if (voice) say('You’ve arrived')
+  }, [fix, done])
+
+  // Follow what Spotify plays, so skipping there changes the road here.
+  const last = useRef('')
+  const remoteOn = travelling && music?.kind === 'spotify' && connected
+  const listen = useCallback(() => spotify.nowPlaying().then(setRemote, () => {}), [])
+  useEffect(() => {
+    if (!remoteOn) return setRemote(null)
+    const ask = () => document.visibilityState === 'visible' && void listen()
+    ask()
+    const timer = setInterval(ask, SPOTIFY_EVERY_MS)
+    document.addEventListener('visibilitychange', ask)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', ask)
+    }
+  }, [remoteOn])
+  useEffect(() => {
+    if (there && remote?.playing && last.current && remote.id !== last.current) {
+      last.current = ''
+      void spotify.control.pause().then(listen, () => {})
+    }
+  }, [there, remote])
+  const songLeft = useCallback(
+    () => (music?.kind === 'files' ? player.left() : remote?.playing ? remote.left - (Date.now() - remote.read) : null),
+    [music?.kind, remote],
+  )
+  const command = (work: () => Promise<unknown>) => void work().then(() => setTimeout(() => void listen(), 500), fail)
+  const controls = music?.kind === 'files' && playing.index >= 0
+    ? { toggle: player.toggle, next: () => void player.go(playing.index + 1).catch(fail), back: () => void player.go(Math.max(0, playing.index - 1)).catch(fail) }
+    : music?.kind === 'spotify' && remote
+      ? { toggle: () => command(remote.playing ? spotify.control.pause : spotify.control.play), next: () => command(spotify.control.next), back: () => command(spotify.control.previous) }
+      : null
+  const isPlaying = music?.kind === 'files' ? playing.playing : !!remote?.playing
+
+  // A new route from here: because of a wrong turn, or to hear more.
+  const moment = useRef({ line, current, elapsed, plan, share, travelling, there })
+  moment.current = { line, current, elapsed, plan, share, travelling, there }
+  const redrawn = useRef<{ busy: boolean; at: number; off: number; where: LngLat | null; tries: number }>({ busy: false, at: 0, off: 0, where: null, tries: 0 })
+  async function reroute(longer: boolean) {
+    if (redrawn.current.busy || !fix || !to) return
+    redrawn.current.busy = true
+    redrawn.current.at = Date.now()
+    redrawn.current.where = fix.at
+    const at = fix.at
+    setLooking(true)
+    try {
+      const signal = AbortSignal.timeout(20_000)
+      const [fast] = await fetchWays(mode, at, to.at, signal)
+      const next = fast && longer ? await fetchLongWay(mode, at, to.at, fast, signal) : fast
+      const now = moment.current
+      if (!now.travelling || now.there) return
+      if (!next) {
+        if (longer) setNotice({ text: 'There is no good longer way from here' })
+        return
+      }
+      const before = now.plan ? now.plan.songs.length - Math.max(0, now.current) : 0
+      const songs = now.line && now.current >= 0
+        ? lineUp(carryOn(now.line, now.current, startOf(now.line, now.current + 1) - now.elapsed), music?.kind === 'files' ? tracks : [])
+        : null
+      const ways: Record<Mode, Route[]> = { walk: [], drive: [] }
+      ways[mode] = [next]
+      const start = { name: HERE, detail: '', at }
+      keepStretch(now.share)
+      setFrom(start)
+      setRoutes({ key: `${at}|${to.at}|${google ? 'google' : 'open'}`, ways, pick: { walk: 0, drive: 0 }, made: Date.now(), partial: true })
+      setExtraMin(0)
+      setDone(0)
+      if (songs) {
+        setLine(songs)
+        setShift(shift + now.current)
+        player.renumber(songs, 0)
+      }
+      void arriveNotice(to.name, next.ms)
+      const after = songs ? planOf(songs, Math.max(60_000, next.ms)).songs.length : 0
+      if (longer) setNotice({ text: after > before ? `The long way: ${after - before} more ${songsWord(after - before)}` : `The long way, ${duration(next.ms)}` })
+      if (voice && (longer || redrawn.current.tries < 2)) say(longer ? 'Taking the long way' : 'New route')
+    } catch (e) {
+      if (longer) fail(e)
+    } finally {
+      redrawn.current.busy = false
+      setLooking(false)
+    }
+  }
+  useEffect(() => {
+    const r = redrawn.current
+    if (!travelling || there || !fix || !position || fix.accuracy > 60) return void (r.off = 0)
+    if (onRoute) return void (r.off = r.tries = 0)
+    r.off++
+    // A car park is off the road too. Each try that doesn't get back on the road waits for more ground and more time.
+    const moved = !r.where || metresBetween(r.where, fix.at) > 60 * (1 + r.tries)
+    if (r.off < 3 || !moved || Date.now() - r.at < 12_000 * (1 + r.tries)) return
+    r.tries = Math.min(9, r.tries + 1)
+    void reroute(false)
+  }, [fix])
+
+  /** The long way round, looked up only when asked for. */
+  async function findLonger() {
+    if (!from || !to || !ways[0]) return
+    setLooking(true)
+    setError('')
+    try {
+      const found = await fetchLongWay(mode, from.at, to.at, ways[0], AbortSignal.timeout(25_000))
+      if (!found) setNotice({ text: 'There is no good longer way for this trip' })
+      else setRoutes((r) => (r?.key === key ? { ...r, ways: { ...r.ways, [mode]: [...r.ways[mode], found] }, pick: { ...r.pick, [mode]: r.ways[mode].length } } : r))
+    } catch (e) {
+      fail(e)
+    }
+    setLooking(false)
+  }
+  const choices = useMemo<Way[]>(
+    () => (planning ? ways : []).map((r, i) => {
+      const ms = Math.max(60_000, r.ms + extraMin * 60_000)
+      const p = i === pick ? plan : tracks.length ? planTrip(tracks, ms, order, seed) : null
+      return { route: r, plan: p, songs: p?.songs.length || estimateSongs(ms), ms }
+    }),
+    [planning, ways, pick, plan, tracks, extraMin, order, seed],
+  )
 
   const tripName = to ? `${mode === 'walk' ? 'Walk' : 'Drive'} to ${to.name}` : ''
+  const meta = route ? `${duration(tripMs - elapsed)}, ${distance(route.metres * (1 - done))}` : busy || (to && !from ? 'Add a start' : '')
+  const note =
+    travelling && here && !onRoute ? (looking ? 'Finding a new route' : 'Off the route, so the count is paused')
+    : hyper && route ? (travelling ? milestone(done) : breaks.length ? `${breaks.length} ${breaks.length === 1 ? 'break' : 'breaks'} on the way` : 'Hyper road trip')
+    : liveTraffic && !travelling ? 'With today’s traffic'
+    : ''
+
+  // The iPhone's widgets and live trip
+  const card = useMemo<CardTrip | null>(
+    () => (route && to ? { to: to.name, meta: `${duration(tripMs)}, ${distance(route.metres)}`, count, plan, colours, walking: mode === 'walk', hyper, who: traveller, theme } : null),
+    [route, to, tripMs, count, plan, colours, mode, hyper, traveller, theme],
+  )
+  useEffect(() => {
+    if (travelling) return
+    const timer = setTimeout(() => tripCard.plan(card), 600)
+    return () => clearTimeout(timer)
+  }, [card, travelling])
+  const live = travelling && card !== null
+  useEffect(() => {
+    if (!live) return
+    tripCard.start(card!, path!)
+    return () => tripCard.end()
+  }, [live, path])
+  useEffect(() => {
+    if (live && heard >= 0) tripCard.playing(heard)
+  }, [live, heard])
 
   async function go() {
+    void arriveNotice(to!.name, tripMs)
     setError('')
     setNotice(null)
+    journey.stop()
+    const songs = plan ? lineUp(plan.songs, tracks) : null
+    setLine(songs)
+    setShift(0)
+    setThere(false)
+    setRemote(null)
+    said.current.clear()
+    redrawn.current = { busy: false, at: 0, off: 0, where: null, tries: 0 }
     setTravelling(true)
-    if (!music || !plan) return
+    scrollTo({ top: 0 })
+    wake()
+    if (voice) say(`${count} ${songsWord(count)} to ${to!.name}`)
+    await playFrom(0, false, songs)
+  }
+
+  async function playFrom(index: number, retried = false, songs: Track[] | null = line) {
+    if (!music) return
+    // A playlist the app can't read plays as it is, and the trip keeps counting here.
+    const blind = unread(music)
+    if (music.kind === 'link' || (blind && !(music.uri && connected))) return void window.open(music.url, '_blank')
+    if (!blind && !plan) return
+    // YouTube is handed exactly the songs that fit, and plays them itself.
+    if (music.kind === 'youtube' && !blind) return void window.open(tripUrl(plan!.songs.slice(index)), '_blank')
+    bump()
+    setError('')
     try {
-      if (music.kind === 'files') await player.start(plan.songs)
+      if (music.kind === 'files') await player.start(songs ?? plan!.songs, index)
       else {
-        setBusy('Starting Spotify…')
-        setNotice({ text: `Playing on ${await spotify.playOnSpotify(tripName, plan.songs)}.` })
+        setBusy('Starting Spotify')
+        const speaker = blind ? await spotify.playContext(music.uri!) : await spotify.playOnSpotify(tripName, (songs ?? plan!.songs).slice(index))
+        setNotice({ text: `Playing on ${speaker}` })
+        setTimeout(() => { setNotice(null); void listen() }, 2500)
       }
+    } catch (e) {
+      if (native && !retried && e instanceof spotify.NoDevice) {
+        setNotice({ text: 'Opening Spotify. Come back here and your music starts' })
+        const back = () => {
+          if (document.visibilityState !== 'visible') return
+          document.removeEventListener('visibilitychange', back)
+          void playFrom(index, true, songs)
+        }
+        document.addEventListener('visibilitychange', back)
+        window.open('spotify:', '_blank')
+      } else fail(e)
+    }
+    setBusy('')
+  }
+
+  async function saveToSpotify() {
+    setError('')
+    setBusy('Saving to Spotify')
+    try {
+      const { url } = await spotify.savePlaylist(tripName, plan!.songs)
+      setNotice({ text: `“${tripName}” is in your Spotify`, url })
     } catch (e) {
       fail(e)
     }
     setBusy('')
   }
 
-  async function save() {
-    setError('')
-    setBusy('Saving to Spotify…')
-    try {
-      const { url } = await spotify.savePlaylist(tripName, plan!.songs)
-      setNotice({ text: `Saved “${tripName}” to your Spotify.`, url })
-    } catch (e) {
-      fail(e)
-    }
-    setBusy('')
+  function openMusic() {
+    setVibe(null)
+    setSheet('music')
+  }
+
+  function fly() {
+    if (flying) return journey.stop()
+    scrollTo({ top: 0, behavior: 'smooth' })
+    setCamera('free')
+    journey.run('fly', Math.min(28, Math.max(10, 7 + count * 0.8)))
   }
 
   function endTrip() {
+    void cancelNotice()
+    hush()
+    keepStretch(share)
     player.stop()
     setTravelling(false)
+    setThere(false)
+    setLine(null)
+    setShift(0)
     setNotice(null)
+    if (routes?.partial) setRoutes(null)
+    if (arrived) setTo(null)
   }
 
+  const stage = travelling && route ? 'travel' : planning ? 'plan' : musicMap ? 'memories' : 'ask'
+
+  const head = useRef<HTMLElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+
+  // The sheet glides from where it was to where it goes next, and what is new on it follows.
+  const searching = stage === 'ask' && typing !== null
+  const view = `${stage} ${searching}`
+  const glide = useRef({ view, sheet: 0, card: null as DOMRect | null, move: false })
+  if (glide.current.view !== view) {
+    // Read before React changes the page: this is still the old screen.
+    glide.current = {
+      view, move: true, sheet: panel.current?.getBoundingClientRect().top ?? 0,
+      card: document.querySelector('.route-card, .head-card')?.getBoundingClientRect() ?? null,
+    }
+  }
+  useLayoutEffect(() => {
+    const { move, sheet, card } = glide.current
+    if (!move) return
+    glide.current.move = false
+    if (searching) scrollTo({ top: 0 })
+    if (calm() || !panel.current) return
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)'
+    const from = Math.max(-innerHeight, Math.min(innerHeight, sheet - panel.current.getBoundingClientRect().top))
+    if (Math.abs(from) > 1) panel.current.animate([{ transform: `translateY(${from}px)` }, { transform: 'none' }], { duration: 460, easing })
+    const next = document.querySelector('.head-card')?.getBoundingClientRect()
+    if (card && next && stage === 'plan') head.current?.animate([{ transform: `translateY(${card.top - next.top}px)` }, { transform: 'none' }], { duration: 460, easing })
+    const parts = panel.current.querySelectorAll(searching ? '.home > section, .home > .search-head' : ':scope > *:not(.home), .home > *:not(.route-card)')
+    ;[...parts].slice(0, 9).forEach((el, i) => el.animate([{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 340, delay: 50 + i * 32, easing, fill: 'backwards' }))
+  }, [view])
+
+  // iPhone pushes the whole page up to show the box when the keyboard first opens, judging by where the box was while
+  // the sheet was still gliding. The search screen doesn't move, so any such push is undone.
+  useEffect(() => {
+    if (!searching) return
+    const since = performance.now()
+    const still = () => {
+      if (scrollX || scrollY) scrollTo(0, 0)
+      // The sheet scrolls by hand once it has settled, to reach results behind the keyboard.
+      if (panel.current && performance.now() - since < 900) panel.current.scrollTop = 0
+    }
+    const later = [60, 150, 300, 450, 650, 900].map((ms) => setTimeout(still, ms))
+    addEventListener('scroll', still, true)
+    visualViewport?.addEventListener('resize', still)
+    visualViewport?.addEventListener('scroll', still)
+    return () => {
+      later.forEach(clearTimeout)
+      removeEventListener('scroll', still, true)
+      visualViewport?.removeEventListener('resize', still)
+      visualViewport?.removeEventListener('scroll', still)
+    }
+  }, [searching])
+
+  // What covers the map on the trip screen, so the road and the boxes stay clear of it.
+  const [cover, setCover] = useState<Rect[]>([])
+  useLayoutEffect(() => {
+    if (stage !== 'plan') return setCover([])
+    const measure = () => {
+      const next = [head.current, panel.current].flatMap((el) => {
+        if (!el) return []
+        // Where it will rest, not where it is while it glides in.
+        return [{ x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }]
+      })
+      setCover((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next))
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(panel.current!)
+    addEventListener('resize', measure)
+    return () => {
+      watch.disconnect()
+      removeEventListener('resize', measure)
+    }
+  }, [stage])
+
+  const boxes = useMemo<SongBox[]>(() => {
+    if (!route || !planning) return []
+    return boxed.map((i) => {
+      const at = i ? cuts[i - 1] : 0
+      const place = stops?.find((s) => s.song === i)?.name
+      return {
+        number: i + 1,
+        title: plan?.songs[i].title ?? `Song ${i + 1}`,
+        where: i === 0 ? `from ${from!.name === HERE ? 'here' : from!.name}` : place ? `near ${place}` : `${duration(at * tripMs)} in`,
+        at,
+        middle: (at + (cuts[i] ?? 1)) / 2,
+        image: plan?.songs[i].image ?? (unread(music) ? music?.image : undefined),
+        colour: colours[i],
+        isBreak: breaks.includes(i - 1),
+      }
+    })
+  }, [route, planning, boxed, breaks, cuts, stops, plan, music, from, colours, tripMs])
+
+  const trip = useMemo(() => (stage === 'plan' ? { boxes, cover, onOpen: () => setSheet('songs' as const) } : null), [stage, boxes, cover])
+
+  const suggested = suggestVibe(hyper, placeVibe ?? undefined, part)
+  const songNow = (line ?? plan?.songs)?.[current]
+  const panelTop = cover[1]?.y
+
   return (
-    <main>
-      <TripMap from={from?.at ?? null} to={to?.at ?? null} here={here} line={route?.line ?? null} cuts={cuts} />
+    <main
+      data-stage={stage} data-searching={searching || undefined} data-part={part} data-provider={provider} data-hyper={hyper || undefined}
+      style={panelTop !== undefined ? ({ '--under': `${Math.max(0, innerHeight - panelTop)}px` } as CSSProperties) : undefined}
+    >
+      {!welcomed && <Welcome onDone={() => setWelcomed(true)} onLocate={() => void locate()} onMusic={openMusic}
+        onConnect={() => (connected ? openMusic() : void spotify.connect().catch(fail))} />}
+      <TripMap
+        provider={provider} providerKey={provider === 'google' || provider === 'yandex' ? keys[provider] : ''} traffic={showTraffic}
+        path={path} from={from?.at ?? null} mine={from?.name === HERE} to={to?.at ?? null} here={position && onRoute && path ? path.at(position.fraction) : here} done={done} speed={fix?.speed ?? 0} home={home}
+        memories={stage === 'memories' ? { list: memories, chosen: memory, onChoose: setMemory } : null} cuts={cuts} colours={colours} breaks={breaks}
+        theme={mapTheme} trip={trip} traveller={traveller} walking={mode === 'walk'} camera={camera} onCamera={setCamera}
+        onTraveller={() => setSheet('settings')} onFault={setFault}
+      />
 
-      <div className="panel">
-        <section className="sign" aria-live="polite">
-          {route && to ? (
-            <>
-              <p className="sign-place">{to.name}</p>
-              <p className="sign-count"><strong>{arrived ? 'Here' : shown}</strong>{!arrived && <span>{songsWord(shown)}{travelling ? ' to go' : ' away'}</span>}</p>
-              <p className="sign-meta">
-                {arrived ? 'You have arrived.' : `${duration(remainingMs)}, ${distance(route.metres * (1 - done))}`}
-                {!plan && !arrived && ' (at 3½ minutes a song)'}
-              </p>
-              {travelling && here && !onRoute && <p className="sign-meta">You’re off this route, so the count is paused.</p>}
-            </>
-          ) : (
-            <>
-              <h1>How many songs away is it?</h1>
-              <p className="sign-meta">Pick a start and a destination to find out.</p>
-            </>
-          )}
-        </section>
-
-        {busy && <p className="hint" role="status">{busy}</p>}
-        {error && <p className="error" role="alert">{error}</p>}
-        {notice && <p className="notice" role="status">{notice.text} {notice.url && <a href={notice.url} target="_blank" rel="noreferrer">Open in Spotify</a>}</p>}
-
-        {travelling ? (
-          <div className="actions">
-            {playing.index >= 0 && (
-              <>
-                <button onClick={player.toggle}>{playing.playing ? 'Pause' : 'Play'}</button>
-                <button className="secondary" onClick={() => player.go(playing.index + 1).catch(fail)}>Next song</button>
-              </>
-            )}
-            <button className="secondary" onClick={endTrip}>End trip</button>
+      {stage === 'plan' && (
+        <header className="head" ref={head}>
+          <button className="round" aria-label="Back, and clear this trip" onClick={() => goTo(null)}><ArrowLeft size={24} aria-hidden /></button>
+          <div className="head-card">
+            <i className="route-mark" aria-hidden="true" />
+            <PlaceField label="From" placeholder="Where are you starting?" value={from} near={to?.at ?? home} onPick={setFrom} />
+            <button className="route-locate" aria-label="Start from my location" onClick={() => void locate()}><LocateFixed size={17} aria-hidden /></button>
+            <i className="route-mark route-mark--to" aria-hidden="true" />
+            <PlaceField label="Destination" placeholder="Where to?" value={to} near={from?.at ?? home} onPick={(p) => p && goTo(p)} />
           </div>
-        ) : (
+        </header>
+      )}
+      <div className="map-tools">
+        <button className="round" aria-label="Maps and looks" onClick={() => setSheet('settings')}><Layers size={24} aria-hidden /></button>
+        {stage === 'travel' && !arrived && (
           <>
-            <section className="places">
-              <PlaceField label="From" placeholder="Start address or place" value={from} near={to?.at ?? null} onPick={setFrom} />
-              {from?.name !== HERE && <button className="plain" onClick={locate}>Use my location</button>}
-              <PlaceField label="To" placeholder="Where are you going?" value={to} near={from?.at ?? null} onPick={setTo} />
-            </section>
+            <button className="round" aria-label="Spoken directions" aria-pressed={voice} onClick={() => { setVoice(!voice); if (voice) hush(); else { wake(); say('Spoken directions on') } }}>{voice ? <Volume2 size={21} aria-hidden /> : <VolumeX size={21} aria-hidden />}</button>
+            <button className="round" aria-label="Take the long way, for more songs" disabled={looking || !fix} onClick={() => void reroute(true)}><RouteIcon size={21} aria-hidden /></button>
+          </>
+        )}
+        {camera === 'free' && (path || from) && !flying && stage !== 'travel' && stage !== 'memories' && (
+          <button className="round" aria-label={path ? 'Show the whole trip' : 'Back to the start'} onClick={() => setCamera('overview')}><LocateFixed size={24} aria-hidden /></button>
+        )}
+      </div>
+      {upcoming && (
+        <TurnBanner turn={upcoming.turn} then={upcoming.then} metres={toTurn} now={turnNow} cue={turnShare === null ? null : songCue(plan, turnShare)} colour={songColour(Math.max(0, current) + shift)} to={to!.name} />
+      )}
+      {stage === 'travel' && camera === 'free' && <button className="recentre" onClick={() => setCamera('follow')}><Navigation size={16} fill="currentColor" aria-hidden />Re-centre</button>}
+      {stage === 'travel' && !arrived && fix?.speed != null && fix.speed >= 0 && mode === 'drive' && (
+        <p className="speed" aria-label="Your speed"><b>{Math.round(fix.speed * (usesMiles ? 2.237 : 3.6))}</b>{usesMiles ? 'mph' : 'km/h'}</p>
+      )}
 
-            {routes && (routes.walk || routes.drive) && (
-              <>
-                <fieldset className="modes">
-                  <legend>How are you going?</legend>
-                  {(['walk', 'drive'] as const).map((m) => (
-                    <label key={m}>
-                      <input type="radio" name="mode" checked={mode === m} disabled={!routes[m]} onChange={() => setMode(m)} />
-                      <b>{m === 'walk' ? 'Walk' : 'Drive'}</b>
-                      <span>{routes[m] ? `${countFor(m)} ${songsWord(countFor(m)!)}` : 'No route'}</span>
-                    </label>
-                  ))}
-                </fieldset>
+      {stage === 'ask' && (
+        <nav className="tabs" aria-label="App">
+          <button aria-current={!sheet ? 'page' : undefined} onClick={() => setSheet(null)}><Navigation size={22} aria-hidden />Trip</button>
+          <button aria-current={sheet === 'music' ? 'page' : undefined} onClick={openMusic}><Music2 size={22} aria-hidden />Music</button>
+          <button aria-current={sheet === 'settings' ? 'page' : undefined} onClick={() => setSheet('settings')}><Settings2 size={22} aria-hidden />Settings</button>
+        </nav>
+      )}
+      <div
+        className="panel" ref={panel}
+        onFocus={(e) => { const box = e.target.closest<HTMLElement>('.route-card [data-box]'); if (box) setTyping(box.dataset.box as 'from' | 'to') }}
+        onBlur={(e) => { if (!(e.relatedTarget as Element | null)?.closest('.route-card [data-box]')) setTyping(null) }}
+        // A tap would close the search first, and slide the thing being tapped away from under the finger.
+        onMouseDown={(e) => { if (searching && (e.target as Element).closest('button')) e.preventDefault() }}
+      >
+        {/* First, so that what went wrong is seen without scrolling. */}
+        {error && <p className="banner banner--bad" role="alert">{error}</p>}
+        {fault && stage !== 'travel' && <p className="banner banner--bad" role="alert">{fault}. Showing the Ri map</p>}
+        {notice && <p className="banner" role="status">{notice.text} {notice.url && <a href={notice.url} target="_blank" rel="noreferrer">Open in Spotify</a>}</p>}
+        {stage === 'plan' && route && <Modes mode={mode} counts={{ walk: countFor('walk'), drive: countFor('drive') }} onMode={setMode} />}
+        {stage === 'ask' && (
+          <Home
+            from={from} near={from?.at ?? home} mode={mode} saved={saved} recents={recents} music={music} connected={connected}
+            onFrom={setFrom} onLocate={() => void locate()} onPick={goTo}
+            onMusic={(m) => { setMusic(m); setGenre(null); setError('') }} onOpenMusic={openMusic} onError={fail}
+            typing={searching ? typing : null} onClose={() => { (document.activeElement as HTMLElement | null)?.blur(); setTyping(null) }}
+            memories={memories} onMusicMap={() => { setMemory(0); setMusicMap(true) }}
+          />
+        )}
+        {stage === 'memories' && (
+          <MusicMap
+            memories={memories} chosen={memory} keeping={keeping} onChoose={setMemory} onKeep={setKeeping}
+            onForget={() => { setMemories([]); setMusicMap(false) }} onBack={() => setMusicMap(false)}
+          />
+        )}
+        {(stage === 'plan' || arrived) && to && <Trip
+          to={to} arrived={arrived} songs={route ? count : 0} cuts={cuts} meta={meta}
+          estimate={planning && !!route && !plan} arrive={route ? Date.now() + tripMs : null} note={note} traveller={traveller}
+        />}
+        {stage === 'plan' && route && <Ways ways={choices} pick={pick} onPick={(i) => setRoutes((r) => r && { ...r, pick: { ...r.pick, [mode]: i } })} onLonger={ways.length < 2 && !google ? () => void findLonger() : null} looking={looking} />}
+        <p className="sr" role="status">{route && !arrived ? `${count - passed} ${songsWord(count - passed)} to ${to!.name}, ${meta}` : arrived ? 'You have arrived' : busy}</p>
 
-                <div className="stepper" role="group" aria-label="Extra time">
-                  <span>{mode === 'walk' ? 'Extra for stops' : 'Extra for traffic'}</span>
-                  <button className="secondary" aria-label="5 minutes less" disabled={!extraMin} onClick={() => setExtraMin(extraMin - 5)}>−</button>
-                  <output>{extraMin} min</output>
-                  <button className="secondary" aria-label="5 minutes more" disabled={extraMin >= 120} onClick={() => setExtraMin(extraMin + 5)}>+</button>
+
+        {stage === 'plan' && route && (
+          <>
+            {music && (
+              <button className="music-row" onClick={openMusic}>
+                <Cover image={music.image ?? plan?.songs[0]?.image} kind={music.kind} />
+                <span><b>{music.name}</b><small>{unread(music) ? `Plays in ${serviceOf(music)}` : `${music.tracks.length} ${songsWord(music.tracks.length)}`}</small></span>
+                <ChevronRight size={20} aria-hidden />
+              </button>
+            )}
+            <div className="actions">
+              {flying
+                ? <button className="button primary" onClick={fly}>Stop the preview</button>
+                : plan
+                  ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />{music?.kind === 'youtube' ? `Get my trip playlist · ${count}` : music?.kind === 'link' ? `Start in ${serviceOf(music)} · ${count}` : `Play ${count} ${songsWord(count)}`}</button>
+                  : music && unread(music)
+                    ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />Start with {serviceOf(music)}</button>
+                    : <button className="button primary" onClick={openMusic}>{connected ? 'Choose a playlist' : spotify.available ? 'Connect Spotify' : 'Add your songs'}</button>}
+              <button className="button square" aria-label="Trip options" onClick={() => setSheet('options')}><SlidersHorizontal size={22} aria-hidden /></button>
+            </div>
+            {plan
+              ? (
+                <div className="trip-links">
+                  <button className="text-button" onClick={() => setSheet('songs')}><ListMusic size={17} aria-hidden />{count === 1 ? 'See the song' : `All ${count} songs`}</button>
+                  <button className="text-button" onClick={() => setSheet('poster')}><ImageIcon size={17} aria-hidden />Poster</button>
                 </div>
-              </>
-            )}
-
-            <button className="row" onClick={() => setPicking(true)}>
-              <b>{music ? music.name : 'Choose your music'}</b>
-              <span>{music ? `${music.tracks.length} ${songsWord(music.tracks.length)}${music.kind === 'spotify' ? ' from Spotify' : ''}` : 'Spotify or your own files'}</span>
-            </button>
-
-            {route && (
-              <div className="actions">
-                <button disabled={!!busy} onClick={go}>{plan ? `Play ${count} ${songsWord(count)} and go` : 'Start trip'}</button>
-                {plan && music?.kind === 'spotify' && <button className="secondary" disabled={!!busy} onClick={save}>Save to Spotify</button>}
-              </div>
-            )}
+              )
+              : !unread(music) && spotify.available && !connected && <button className="text-button centre" onClick={openMusic}>Use my own files instead</button>}
           </>
         )}
 
-        {plan && (
-          <section className="setlist">
-            <header>
-              <h2>Songs for the trip</h2>
-              {!travelling && fill === 'fit' && <button className="plain" onClick={() => setSeed(seed + 1)}>Shuffle again</button>}
-            </header>
-            {!travelling && (
-              <div className="fill" role="group" aria-label="How to choose songs">
-                <button aria-pressed={fill === 'fit'} onClick={() => setFill('fit')}>End when I arrive</button>
-                <button aria-pressed={fill === 'order'} onClick={() => setFill('order')}>Keep playlist order</button>
-              </div>
+        {arrived && music && <StayForIt song={songNow} music={music} left={songLeft} onStop={() => (music.kind === 'files' ? player.stop() : command(spotify.control.pause))} />}
+        {arrived && <button className="button primary" onClick={endTrip}>Done</button>}
+        {stage === 'travel' && !arrived && route && (
+          <>
+            {music && (
+              <NowPlaying
+                music={music} song={songNow} service={`Playing in ${serviceOf(music)}`} colour={songColour(Math.max(0, current) + shift)} within={within}
+                turnAt={turnShare !== null && turnShare > songStart && turnShare < songEnd ? (turnShare - songStart) / (songEnd - songStart) : null}
+                playing={isPlaying} controls={controls}
+              />
             )}
-            <p className="hint">{arrivalNote(plan)}{plan.repeats && ' Your music is shorter than the trip, so songs repeat.'}</p>
-            <ol>
-              {plan.songs.map((s, i) => (
-                <li key={i} aria-current={i === current || undefined}>
-                  <span className="num">{i + 1}</span>
-                  <span className="song">
-                    <b>{s.url ? <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a> : s.title}</b>
-                    {s.artist && <span>{s.artist}</span>}
-                  </span>
-                  <span className="len">{clock(s.ms)}</span>
-                </li>
+            <div className="drive-foot">
+              <p>
+                <strong>{duration(tripMs - elapsed)}</strong>
+                <span>{distance(route.metres * (1 - done))}, {count - passed} {songsWord(count - passed)}, {new Date(Date.now() + tripMs - elapsed).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </p>
+              {music && !controls && !notice && (unread(music)
+                ? <button className="button" disabled={!!busy} onClick={() => void playFrom(0)}>Open {serviceOf(music)}</button>
+                : plan && <button className="button" disabled={!!busy} onClick={() => void playFrom(Math.max(0, current))}>{music.kind === 'youtube' || music.kind === 'link' ? `Open ${serviceOf(music)}` : 'Play'}</button>)}
+              <button className="button end" onClick={endTrip}>End</button>
+            </div>
+            {note && <p className="trip-note">{note}</p>}
+          </>
+        )}
+
+        {stage === 'travel' && route && to && !arrived && (
+          <section className="group">
+            <h2>Directions in</h2>
+            <div className="apps">
+              {mapLinks(mode, from && from.name !== HERE ? from.at : null, to.at).map((m) => (
+                <a key={m.name} className="button" href={m.url} target="_blank" rel="noreferrer">{m.name}</a>
               ))}
-            </ol>
+            </div>
           </section>
         )}
-        <footer className="hint">
-          Place search by <a href="https://photon.komoot.io">Photon</a>, directions by <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a>, map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Drive times don’t include live traffic.
-        </footer>
+
+        {stage === 'travel' && plan && !arrived && (
+          <section className="group">
+            <h2>Up next</h2>
+            <p className="hint">{arrivalNote(plan)}</p>
+            <Road plan={plan} colours={colours} stops={stops} breaks={breaks} current={current} within={within} playing={playing.playing} traveller={traveller} />
+          </section>
+        )}
       </div>
 
+      <Dialog open={sheet === 'songs' && planning} title={plan ? `${count} ${songsWord(count)} to ${to?.name}` : 'On the way'} onClose={() => setSheet((s) => (s === 'songs' ? null : s))}>
+        {plan ? (
+          <>
+            <p className="hint">{[arrivalNote(plan), plan.repeats && 'songs repeat, because your music is shorter than the trip', breaks.length > 0 && 'break time isn’t counted'].filter(Boolean).join('; ')}</p>
+            <Road plan={plan} colours={colours} stops={stops} breaks={breaks} current={-1} within={0} playing={false} traveller={traveller} />
+          </>
+        ) : (
+          <ol className="stops">
+            {stops?.map((s) => <li key={s.name}><span>{s.name}</span><b>{s.song} {songsWord(s.song)}</b></li>)}
+            <li><span>{to?.name}</span><b>{count} {songsWord(count)}</b></li>
+          </ol>
+        )}
+      </Dialog>
+
+      <Dialog open={sheet === 'options' && planning} title="Trip options" onClose={() => setSheet((s) => (s === 'options' ? null : s))}>
+        <div className="lines">
+          <Line label="Music" hint={!music ? 'None yet, so songs are counted at 3½ minutes' : unread(music) ? `${music.name}, in ${serviceOf(music)}` : `${music.name}, ${music.tracks.length} ${songsWord(music.tracks.length)}`}>
+            <button className="chip" onClick={openMusic}>{music ? 'Change' : 'Choose'}</button>
+          </Line>
+          {connected && (
+            <div className="chips" role="group" aria-label="Kind of songs">
+              {[...VIBES].sort((a, b) => Number(b.id === suggested) - Number(a.id === suggested)).map((v) => (
+                <button key={v.id} className={v.id === suggested ? 'chip suits' : 'chip'} onClick={() => { setVibe(v.id); setSheet('music') }}>{v.label}{v.id === suggested && ' suits this trip'}</button>
+              ))}
+            </div>
+          )}
+          {genres.length > 1 && (
+            <div className="chips" role="group" aria-label="Kind of songs">
+              <button className="chip" aria-pressed={!genre} onClick={() => setGenre(null)}>Everything</button>
+              {genres.map((g) => <button key={g} className="chip" aria-pressed={genre === g} onClick={() => setGenre(g)}>{g}</button>)}
+            </div>
+          )}
+          {plan && music?.kind !== 'link' && (
+            <Line label="Song order" hint={fill === 'fit' ? 'Mixed so the last song ends as you arrive' : 'As in your playlist'}>
+              {fill === 'fit' && <button className="chip" onClick={() => setSeed(seed + 1)}>Shuffle</button>}
+              <button className="chip" onClick={() => setFill(fill === 'fit' ? 'order' : 'fit')}>{fill === 'fit' ? 'Keep order' : 'Fit the trip'}</button>
+            </Line>
+          )}
+          <Line label="Extra time" hint={liveTraffic ? 'Traffic is already counted. Add time for stops' : mode === 'walk' ? 'For stops on the way' : 'For traffic, which isn’t counted'}>
+            <button className="button square" aria-label="5 minutes less" disabled={!extraMin} onClick={() => setExtraMin(extraMin - 5)}><Minus size={22} aria-hidden /></button>
+            <output>{extraMin} min</output>
+            <button className="button square" aria-label="5 minutes more" disabled={extraMin >= 120} onClick={() => setExtraMin(extraMin + 5)}><Plus size={22} aria-hidden /></button>
+          </Line>
+          <label className="line">
+            <span><b>Hyper road trip</b><small>Mix several playlists, with a break every 2 hours</small></span>
+            <input type="checkbox" role="switch" checked={hyper} onChange={(e) => setHyper(e.target.checked)} />
+          </label>
+          {route && to && (
+            <>
+              <Line label="Open in">
+                {mapLinks(mode, from && from.name !== HERE ? from.at : null, to.at).map((m) => <a key={m.name} className="chip" href={m.url} target="_blank" rel="noreferrer">{m.name.replace(' Maps', '')}</a>)}
+              </Line>
+              <Line label="This trip">
+                {!calm() && provider === 'ri' && <button className="chip" onClick={() => { setSheet(null); fly() }}>Preview flight</button>}
+                {!routes?.live && <button className="chip" onClick={() => setSheet('poster')}>Poster</button>}
+                {plan && music?.kind === 'spotify' && <button className="chip" disabled={!!busy} onClick={() => { setSheet(null); void saveToSpotify() }}>Save to Spotify</button>}
+                {!plan && <button className="chip" onClick={() => { setSheet(null); void go() }}>Go without music</button>}
+              </Line>
+              <Line label={`Save ${to.name} as`}>
+                {(['Home', 'Work'] as const).map((name) => {
+                  const isThis = saved[name]?.at.join() === to.at.join()
+                  return <button key={name} className="chip" aria-pressed={isThis} onClick={() => setSaved({ ...saved, [name]: isThis ? undefined : to })}>{name}</button>
+                })}
+              </Line>
+            </>
+          )}
+          <Line label="Maps and looks" hint={{ ri: 'Ri map', apple: 'Apple Maps', google: 'Google Maps', yandex: 'Yandex Maps' }[provider]}>
+            <button className="chip" onClick={() => setSheet('settings')}>Change</button>
+          </Line>
+        </div>
+      </Dialog>
+
       <MusicPicker
-        open={picking} connected={connected}
+        open={sheet === 'music'} music={music} mix={hyper} vibe={vibe} onVibe={setVibe} connected={connected}
         onDisconnect={() => { setConnected(false); if (music?.kind === 'spotify') setMusic(null) }}
-        onClose={() => setPicking(false)} onPick={setMusic}
+        onError={fail}
+        onClose={() => setSheet((s) => (s === 'music' ? null : s))} onPick={(m) => { setMusic(m); setGenre(null) }}
+      />
+      <Settings
+        open={sheet === 'settings'} onClose={() => setSheet((s) => (s === 'settings' ? null : s))}
+        theme={theme} onTheme={setTheme} mapStyle={mapStyle} onMapStyle={setMapStyle} traveller={traveller} onTraveller={setTraveller}
+        map={{
+          provider: wanted, traffic: showTraffic, onTraffic: setShowTraffic, fault,
+          onProvider: (p) => { setFault(''); setProvider(p) },
+        }}
+      />
+      <PosterDialog
+        open={sheet === 'poster'} onClose={() => setSheet((s) => (s === 'poster' ? null : s))} firstTheme={pickTheme(mapStyle, mapTheme.dark).id}
+        trip={path && to && from ? { from: from.name === HERE ? 'here' : from.name, to: to.name, songs: count, meta, path, cuts, colours, list: plan?.songs ?? null } : null}
       />
     </main>
   )

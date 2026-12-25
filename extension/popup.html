@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Ri Maps</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { width: 260px; margin: 0; padding: 16px; font: 15px/1.4 system-ui, sans-serif; }
+    label { display: block; font-weight: 800; }
+    output { font-size: 28px; font-weight: 800; }
+    input { width: 100%; accent-color: #84601f; }
+    p { margin: 10px 0 0; }
+  </style>
+  <label for="length">How long is your usual song?</label>
+  <output for="length" id="shown"></output>
+  <input id="length" type="range" min="90" max="480" step="10" />
+  <p>Get directions on Google Maps or Yandex Maps, and each travel time also shows its songs.</p>
+  <script src="popup.js"></script>
+</html>

@@ -32,14 +32,27 @@ class Player {
     this.listeners.forEach((fn) => fn())
   }
 
-  start(queue: Track[]) {
+  start(queue: Track[], index = 0) {
+    this.lastSong = false
     this.queue = queue
-    return this.go(0)
+    return this.go(index)
   }
+
+  /** The same music under a new numbering, after a new route. Nothing stops playing. */
+  renumber(queue: Track[], index: number) {
+    this.queue = queue
+    if (this.state.index >= 0) this.set({ index })
+  }
+
+  /** How long the song has left, in ms. Null when nothing is playing. */
+  left = (): number | null => (this.state.index >= 0 && this.audio.duration ? (this.audio.duration - this.audio.currentTime) * 1000 : null)
+
+  /** Arrived: the song may finish, but no other starts. */
+  lastSong = false
 
   async go(index: number) {
     const track = this.queue[index]
-    if (!track) return this.stop()
+    if (!track || (this.lastSong && index > this.state.index)) return this.stop()
     this.set({ index })
     const file = await getFile(track.id)
     if (this.queue[this.state.index] !== track) return // skipped again while loading
@@ -48,7 +61,11 @@ class Player {
     this.url = URL.createObjectURL(file)
     this.audio.src = this.url
     if (navigator.mediaSession) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: track.title, artist: track.artist })
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.title, artist: track.artist, album: 'Ri Maps',
+        // Shown on the lock screen and in the car
+        artwork: location.protocol === 'file:' ? [] : [{ src: `${import.meta.env.BASE_URL}icon-512.png`, sizes: '512x512', type: 'image/png' }],
+      })
     }
     await this.audio.play()
   }

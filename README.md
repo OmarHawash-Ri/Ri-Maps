@@ -1,7 +1,10 @@
 # Ri Maps
 
-Tells you how many **songs** away a place is, and builds a playlist that lasts the walk or drive.
-One codebase makes the website, the Android APK and the iOS IPA (React, Vite, Capacitor).
+Tells you how many **songs** away a place is, and plays music that lasts the walk or drive.
+One codebase makes the website, a single HTML file, the Android APK and the iPhone IPA (React, Vite, Capacitor).
+
+The sign lists places on your route by song, the way a mileage sign lists them by miles. Every song is a stretch of
+road, on the map, in the song list and on the trip poster. See [DESIGN.md](DESIGN.md) for the rules behind that.
 
 ## Run the website
 
@@ -9,8 +12,23 @@ One codebase makes the website, the Android APK and the iOS IPA (React, Vite, Ca
     npm run dev        # http://127.0.0.1:5173
     npm test
     npm run build      # static site in dist/, for any HTTPS host
+    npm run html       # the whole app in one file, dist-html/index.html
 
 The host must serve `index.html` for `/callback`. `public/_redirects` (Netlify, Cloudflare Pages) and `vercel.json` already do this.
+
+The website installs as an app and opens offline with your last trip. The single HTML file opens by double-clicking it.
+It needs a connection for maps and directions, and it can't sign in to Spotify, because Spotify has to send you back to a web address.
+
+## Maps
+
+The app has its own map, which needs no key. You can switch to Google Maps or Yandex Maps under the layers button, with a key you make:
+
+- **Google Maps**: a key with *Maps JavaScript API* and *Routes API* turned on. Google asks for a billing card and has a free monthly allowance.
+  Drive times then include live traffic. Restrict the key by API; website referrer restrictions don't work inside the phone apps.
+- **Yandex Maps**: a free JavaScript API key with an HTTP referrer restriction. Free use is for apps open to everyone, and it may refuse the
+  iPhone app, which has no web address to send. Read their terms before publishing.
+
+Posters and preview flights use the Ri map, because Google and Yandex don't allow copies of their maps.
 
 ## Connect Spotify
 
@@ -28,11 +46,38 @@ Spotify's Personal tier allows the owner and up to five people added under User 
 **Android** (JDK 21 and the Android SDK, with `JAVA_HOME` and `ANDROID_HOME` set): `npm run apk`
 gives `android/app/build/outputs/apk/debug/app-debug.apk`.
 
-**iOS** needs macOS. `.github/workflows/build.yml` builds an unsigned IPA on GitHub's Macs. Sign it with an Apple
-developer account, or a sideloading tool, before installing. On a Mac: `npm run sync && npx cap open ios`.
+**iPhone**: `npm run ipa` builds `release/Ri-Maps.ipa` on Linux with [xtool](https://xtool.sh). Add `-- --install` to put it on a connected iPhone.
+You need Swift, xtool with its Darwin SDK, and to be signed in with `xtool auth`. The app's own code is in `iphone/`: the home screen, lock screen and
+CarPlay widgets, the live trip, and the bridge that keeps counting in the background.
+
+A free Apple account can register 10 app IDs in 7 days, and apps signed with it run for 7 days. Ri Maps uses two IDs, one for the app and one for its widget.
+Sharing data between them on a free account needs an xtool that allows app groups there (set `XTOOL` to its path). If signing fails on a missing
+`X-Apple-I-MD-M`, point `XTOOL_ANISETTE_URL` at another anisette server.
+
+## Browser extension
+
+`extension/` adds song counts next to the travel times on the Google Maps and Yandex Maps websites, using their live traffic times.
+In Chrome, Edge or Brave: open `chrome://extensions`, turn on **Developer mode**, choose **Load unpacked** and pick the `extension` folder.
+Click its icon to set your usual song length. It reads the page only on those two map sites and sends nothing anywhere.
 
 ## Good to know
 
+- Spotify doesn't share song genres. Moods search public Spotify playlists instead; for your own MP3s, genres come from the file's tags.
+
 - Times come from OpenStreetMap routing without live traffic, so there is an extra-time control.
-- Place search (Photon), routing (FOSSGIS) and map tiles (OpenFreeMap) are free public services. They receive the places you search and the start and end of your trip. The first two are for light use: host your own or pay for a provider before a public launch.
+- Place search (Apple on iPhone, otherwise Photon, with Open-Meteo as a backup for cities), routing (FOSSGIS) and map tiles (OpenFreeMap) are free public services. They receive the places you search and the start and end of your trip. Photon and the routing are for light use: host your own or pay for a provider before a public launch.
 - Files you add are copied into the app's or browser's own storage and are not uploaded.
+
+## Credits
+
+Extra map colours: [maptoposter](https://github.com/originalankur/maptoposter) (MIT).
+Animation: [GSAP](https://gsap.com) (standard no-charge licence). Icons: [Lucide](https://lucide.dev) (ISC). Type: [Geist](https://github.com/vercel/geist-font) (OFL).
+The redesign followed [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0).
+
+## Website
+
+`npm run site` builds the front page and the app into `site-dist/`: the page at `/`, the app at `/app/`, the Android app at `/download/`. Any static host can serve it. `SITE=https://your.domain npm run site` sets the address for link previews. Add `https://your.domain/app/callback` to the redirect addresses in the Spotify dashboard.
+
+## Android signing
+
+`npm run apk` signs with `android/keys/`, which is not in git. **Keep a copy of that folder somewhere safe.** Phones only accept an update signed with the same key.

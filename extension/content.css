@@ -1,0 +1,12 @@
+[data-ri-songs]::after {
+  content: attr(data-ri-songs);
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #16181d;
+  color: #d6b36a;
+  font: 800 13px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  vertical-align: middle;
+}

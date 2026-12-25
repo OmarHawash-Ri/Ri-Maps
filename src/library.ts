@@ -1,4 +1,5 @@
 import type { Track } from './engine'
+import { readTags } from './tags'
 
 /** Audio files the traveller added, kept in this browser or app so they survive a restart. */
 interface Stored extends Track { file: Blob }
@@ -59,8 +60,8 @@ export async function listFiles(): Promise<Track[]> {
       req.onsuccess = () => {
         const cursor = req.result
         if (!cursor) return resolve(out.sort((a, b) => a.title.localeCompare(b.title)))
-        const { id, title, artist, ms } = cursor.value as Stored
-        out.push({ id, title, artist, ms })
+        const { id, title, artist, ms, genre } = cursor.value as Stored
+        out.push({ id, title, artist, ms, genre })
         cursor.continue()
       }
       req.onerror = () => reject(req.error)
@@ -79,7 +80,16 @@ export async function addFiles(files: File[]): Promise<string[]> {
       failed.push(file.name)
       continue
     }
-    const song: Stored = { id: `file:${file.name}:${file.size}`, ...parseName(file.name), ms, file }
+    const named = parseName(file.name)
+    const tags = readTags(await file.slice(0, 512 * 1024).arrayBuffer())
+    const song: Stored = {
+      id: `file:${file.name}:${file.size}`,
+      title: tags.title ?? named.title,
+      artist: tags.artist ?? named.artist,
+      genre: tags.genre,
+      ms,
+      file,
+    }
     try {
       await run('readwrite', (s) => s.put(song))
     } catch {

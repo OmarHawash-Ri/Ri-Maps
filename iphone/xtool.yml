@@ -1,0 +1,15 @@
+version: 1
+bundleID: com.rimaps.app
+product: RiMaps
+infoPath: App-Info.plist
+entitlementsPath: Shared.entitlements
+iconPath: Resources/AppIcon.png
+resources:
+  - build/public
+  - build/capacitor.config.json
+  - build/config.xml
+extensions:
+  - product: RiWidget
+    infoPath: Widget-Info.plist
+    entitlementsPath: Shared.entitlements
+skipLSP: true

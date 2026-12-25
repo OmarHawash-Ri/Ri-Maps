@@ -1,0 +1,146 @@
+[
+  {
+    "id": "terracotta",
+    "name": "Terracotta",
+    "dark": false,
+    "bg": "#F5EDE4",
+    "text": "#8B4513",
+    "water": "#A8C4C4",
+    "parks": "#E8E0D0",
+    "major": "#B8653A",
+    "minor": "#E5C4B0",
+    "roads": [
+      "#A0522D",
+      "#B8653A",
+      "#C9846A",
+      "#D9A08A",
+      "#E5C4B0"
+    ]
+  },
+  {
+    "id": "japanese_ink",
+    "name": "Japanese Ink",
+    "dark": false,
+    "bg": "#FAF8F5",
+    "text": "#2C2C2C",
+    "water": "#E8E4E0",
+    "parks": "#F0EDE8",
+    "major": "#4A4A4A",
+    "minor": "#B8B8B8",
+    "roads": [
+      "#8B2500",
+      "#4A4A4A",
+      "#6A6A6A",
+      "#909090",
+      "#B8B8B8"
+    ]
+  },
+  {
+    "id": "sunset",
+    "name": "Sunset",
+    "dark": false,
+    "bg": "#FDF5F0",
+    "text": "#A9482C",
+    "water": "#F0D8D0",
+    "parks": "#F8E8E0",
+    "major": "#D87A5A",
+    "minor": "#F5D0C8",
+    "roads": [
+      "#C45C3E",
+      "#D87A5A",
+      "#E8A088",
+      "#F0B8A8",
+      "#F5D0C8"
+    ]
+  },
+  {
+    "id": "copper_patina",
+    "name": "Copper Patina",
+    "dark": false,
+    "bg": "#E8F0F0",
+    "text": "#2A5A5A",
+    "water": "#C0D8D8",
+    "parks": "#D8E8E0",
+    "major": "#5A8A8A",
+    "minor": "#A8CCCC",
+    "roads": [
+      "#B87333",
+      "#5A8A8A",
+      "#6B9E9E",
+      "#88B4B4",
+      "#A8CCCC"
+    ]
+  },
+  {
+    "id": "forest",
+    "name": "Forest",
+    "dark": false,
+    "bg": "#F0F4F0",
+    "text": "#2D4A3E",
+    "water": "#B8D4D4",
+    "parks": "#D4E8D4",
+    "major": "#3D6B55",
+    "minor": "#A0C8B0",
+    "roads": [
+      "#2D4A3E",
+      "#3D6B55",
+      "#5A8A70",
+      "#7AAA90",
+      "#A0C8B0"
+    ]
+  },
+  {
+    "id": "blueprint",
+    "name": "Blueprint",
+    "dark": true,
+    "bg": "#1A3A5C",
+    "text": "#E8F4FF",
+    "water": "#0F2840",
+    "parks": "#1E4570",
+    "major": "#C5DCF0",
+    "minor": "#5A96C0",
+    "roads": [
+      "#E8F4FF",
+      "#C5DCF0",
+      "#9FC5E8",
+      "#7BAED4",
+      "#5A96C0"
+    ]
+  },
+  {
+    "id": "midnight_blue",
+    "name": "Midnight Blue",
+    "dark": true,
+    "bg": "#0A1628",
+    "text": "#D4AF37",
+    "water": "#061020",
+    "parks": "#0F2235",
+    "major": "#C9A227",
+    "minor": "#6B5B4F",
+    "roads": [
+      "#D4AF37",
+      "#C9A227",
+      "#A8893A",
+      "#8B7355",
+      "#6B5B4F"
+    ]
+  },
+  {
+    "id": "noir",
+    "name": "Noir",
+    "dark": true,
+    "bg": "#000000",
+    "text": "#FFFFFF",
+    "water": "#0A0A0A",
+    "parks": "#111111",
+    "major": "#E0E0E0",
+    "minor": "#505050",
+    "roads": [
+      "#FFFFFF",
+      "#E0E0E0",
+      "#B0B0B0",
+      "#808080",
+      "#505050"
+    ]
+  }
+]

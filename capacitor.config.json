@@ -1,1 +1,7 @@
-{ "appId": "com.rimaps.app", "appName": "Ri Maps", "webDir": "dist" }
+{
+  "appId": "com.rimaps.app",
+  "appName": "Ri Maps",
+  "webDir": "dist",
+  "backgroundColor": "#111317",
+  "plugins": { "SystemBars": { "insetsHandling": "css" } }
+}

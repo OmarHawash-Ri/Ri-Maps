@@ -9,28 +9,41 @@
     "preview": "vite preview --host 127.0.0.1 --port 5173 --strictPort",
     "test": "vitest run",
     "sync": "npm run build && cap sync",
-    "apk": "npm run build && cap sync android && cd android && ./gradlew assembleDebug"
+    "apk": "npm run build && cap sync android && cd android && ./gradlew assembleRelease",
+    "html": "tsc --noEmit && vite build --mode html",
+    "ipa": "bash iphone/build.sh",
+    "site": "bash site/build.sh"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
     "@capacitor/app": "^9.0.3",
     "@capacitor/browser": "^9.0.3",
     "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
     "@capacitor/geolocation": "^9.0.1",
+    "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "^9.2.1",
-    "@fontsource-variable/overpass": "^5.3.1",
+    "@capacitor/local-notifications": "^9.0.1",
+    "@capacitor/share": "^9.0.3",
+    "@fontsource-variable/geist": "^5.3.1",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.96.0",
     "maplibre-gl": "^6.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
+    "@types/google.maps": "^3.67.1",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "@yandex/ymaps3-types": "^1.0.22770509",
+    "axe-core": "^4.14.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   }
 }

@@ -3,8 +3,14 @@ export interface Track {
   title: string
   artist: string
   ms: number
+  /** Its real length, when it was cut short on the way and `ms` is what was heard. */
+  full?: number
   uri?: string
   url?: string
+  /** Its cover, when the service has one. */
+  image?: string
+  /** Known only for audio files with tags. Spotify doesn't share genres. */
+  genre?: string
 }
 
 export type FillMode = 'fit' | 'order'
@@ -114,10 +120,10 @@ export function songsLeft(plan: Plan | null, tripMs: number, remainingMs: number
 
 export function arrivalNote(plan: Plan): string {
   const gap = plan.tripMs - plan.totalMs
-  if (Math.abs(gap) < 15_000) return 'The last song ends as you arrive.'
-  if (gap > 0) return `The music ends ${clock(gap)} before you arrive.`
+  if (Math.abs(gap) < 15_000) return 'The last song ends as you arrive'
+  if (gap > 0) return `The music ends ${clock(gap)} before you arrive`
   const last = plan.songs[plan.songs.length - 1]
-  return `You arrive ${clock(last.ms + gap)} into “${last.title}”.`
+  return `You arrive ${clock(last.ms + gap)} into “${last.title}”`
 }
 
 export function clock(ms: number): string {
@@ -128,4 +134,33 @@ export function clock(ms: number): string {
 export function duration(ms: number): string {
   const min = Math.max(1, Math.round(ms / 60_000))
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`
+}
+
+export const BREAK_EVERY_MS = 2 * 60 * 60_000
+
+/** Indexes of songs to take a break after, about every two hours, never right before arriving. */
+export function breaksAfter(plan: Plan): number[] {
+  const out: number[] = []
+  let end = 0
+  let last = 0
+  plan.songs.forEach((song, i) => {
+    end += song.ms
+    if (end - last >= BREAK_EVERY_MS - song.ms / 2 && plan.tripMs - end > 30 * 60_000) {
+      out.push(i)
+      last = end
+    }
+  })
+  return out
+}
+
+export function milestone(done: number): string {
+  if (done >= 0.9) return 'Last stretch'
+  if (done >= 0.5) return 'Over halfway'
+  if (done >= 0.25) return 'A quarter down'
+  return 'Road trip'
+}
+
+export function mixTracks(a: Track[], b: Track[]): Track[] {
+  const seen = new Set(a.map((t) => t.id))
+  return [...a, ...b.filter((t) => !seen.has(t.id))]
 }
