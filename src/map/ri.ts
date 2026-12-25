@@ -65,6 +65,10 @@ export function createRi(box: HTMLElement, { theme }: EngineOptions): Promise<Ma
   return Promise.resolve({
     project: (p) => map.project(p),
     size: flat,
+    placeAt(p) {
+      const { lng, lat } = map.unproject([p.x, p.y]).wrap()
+      return [lng, lat]
+    },
     on: events.on,
     setRoute(next) {
       bands = next

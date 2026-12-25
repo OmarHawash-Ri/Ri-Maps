@@ -7,6 +7,7 @@ import { App } from './App'
 import { Crash } from './Crash'
 
 // In the installed app the page never zooms, as no app does. A browser keeps pinch zoom.
+if (native) document.documentElement.dataset.app = ''
 if (native) document.querySelector('meta[name=viewport]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
 
 localStorage.removeItem('trip.routes') // from before a trip could have several ways

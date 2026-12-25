@@ -131,7 +131,7 @@ async function soundcloud(link: Link): Promise<Music> {
   const [title] = (about.title ?? 'SoundCloud playlist').split(/ by (?=[^ ].*$)/)
   return {
     kind: 'link', service: 'SoundCloud', url: link.url, name: title, image: about.thumbnail_url,
-    tracks: sounds.map((s, i) => ({ id: `sc${s.id}`, title: s.title ?? `Song ${i + 1}`, artist: s.user?.username ?? '', ms: s.duration || AVERAGE_SONG_MS, url: s.permalink_url, image: s.artwork_url?.replace('-large', '-t300x300') ?? about.thumbnail_url })),
+    tracks: sounds.map((s, i) => ({ id: `sc${s.id}`, title: s.title ?? `Song ${i + 1}`, artist: s.user?.username ?? '', ms: s.duration || AVERAGE_SONG_MS, url: s.permalink_url, image: s.artwork_url?.replace('-large', '-t300x300') })),
   }
 }
 
@@ -149,7 +149,7 @@ async function deezer(link: Link): Promise<Music> {
   const image = list.picture_medium ?? list.cover_medium
   return {
     kind: 'link', service: 'Deezer', url: link.url, name: String(list.title ?? 'Deezer playlist'), image,
-    tracks: list.tracks.data.map((s) => ({ id: `dz${s.id}`, title: String(s.title), artist: String(s.artist?.name ?? ''), ms: Number(s.duration) * 1000, url: `https://www.deezer.com/track/${Number(s.id)}`, image: s.album?.cover_medium ?? image })),
+    tracks: list.tracks.data.map((s) => ({ id: `dz${s.id}`, title: String(s.title), artist: String(s.artist?.name ?? ''), ms: Number(s.duration) * 1000, url: `https://www.deezer.com/track/${Number(s.id)}`, image: s.album?.cover_medium })),
   }
 }
 

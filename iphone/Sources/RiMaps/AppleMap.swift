@@ -88,8 +88,15 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIG
             web.covers = (call.getArray("covers") as? [[Any]] ?? []).compactMap { Self.rect($0) }
             let placed = web.convert(frame, to: map.superview)
             if map.frame != placed {
+                // The sheet uncovers more or less of the map. What was showing stays put, as if the map went on underneath.
+                let old = map.frame, shown = map.visibleMapRect
+                let stays = old.origin == placed.origin && old.width == placed.width && old.height > 0 && map.camera.heading == 0
                 map.frame = placed
                 map.layoutIfNeeded()
+                if stays {
+                    let size = MKMapSize(width: shown.width, height: shown.height * placed.height / old.height)
+                    map.setVisibleMapRect(MKMapRect(origin: shown.origin, size: size), animated: false)
+                }
             }
             call.resolve()
             self.report("settle")
@@ -216,6 +223,10 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIG
             gesture.delegate = self
             map.addGestureRecognizer(gesture)
         }
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held))
+        hold.minimumPressDuration = 0.46
+        hold.delegate = self
+        map.addGestureRecognizer(hold)
         self.map = map
         return map
     }
@@ -251,6 +262,12 @@ final class NativeMapPlugin: CAPPlugin, CAPBridgedPlugin, MKMapViewDelegate, UIG
         renderer.lineCap = .round
         renderer.lineJoin = .round
         return renderer
+    }
+
+    @objc private func held(_ gesture: UIGestureRecognizer) {
+        guard gesture.state == .began, let map else { return }
+        let at = map.convert(gesture.location(in: map), toCoordinateFrom: map)
+        notifyListeners("hold", data: ["lng": at.longitude, "lat": at.latitude])
     }
 
     @objc private func moved(_ gesture: UIGestureRecognizer) {

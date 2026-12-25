@@ -1,6 +1,6 @@
 /** What plays each kind of song. All of them report back in the same words, so the trip doesn't care which it is. */
 import type { Track } from './engine'
-import { getFile } from './library'
+import { fileCover, getFile } from './library'
 import { parse } from './links'
 import type { Source } from './mix'
 import { screen } from './screen'
@@ -31,7 +31,7 @@ export function fileDeck(on: Reports): Deck {
   audio.onpause = () => on.playing(false)
   return {
     async play(song, still) {
-      const file = await getFile(song.id)
+      const [file, cover] = await Promise.all([getFile(song.id), fileCover(song.id).catch(() => null)])
       if (!still()) return
       if (!file) throw new Error(`“${song.title}” is no longer stored here. Add the file again.`)
       URL.revokeObjectURL(url)
@@ -41,7 +41,10 @@ export function fileDeck(on: Reports): Deck {
         navigator.mediaSession.metadata = new MediaMetadata({
           title: song.title, artist: song.artist, album: 'Ri Maps',
           // Shown on the lock screen and in the car
-          artwork: location.protocol === 'file:' ? [] : [{ src: `${import.meta.env.BASE_URL}icon-512.png`, sizes: '512x512', type: 'image/png' }],
+          artwork: [
+            ...(cover ? [{ src: cover, sizes: '240x240', type: 'image/jpeg' }] : []),
+            ...(location.protocol === 'file:' ? [] : [{ src: `${import.meta.env.BASE_URL}icon-512.png`, sizes: '512x512', type: 'image/png' }]),
+          ],
         })
       }
       await audio.play()

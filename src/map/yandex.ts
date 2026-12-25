@@ -65,6 +65,14 @@ export async function createYandex(box: HTMLElement, { theme, key }: EngineOptio
       return screenFrom(world, centre, map.zoom, { w: box.clientWidth, h: box.clientHeight }, margin)
     },
     size: () => ({ w: box.clientWidth, h: box.clientHeight }),
+    placeAt(p) {
+      // The other way round of `project`: how far the point is from where the middle of the world view lands.
+      const centre = map.projection.toWorldCoordinates(map.center as YLngLat)
+      const size = { w: box.clientWidth, h: box.clientHeight }
+      const [zero, one] = [screenFrom(centre, centre, map.zoom, size, margin), screenFrom({ x: centre.x + 1, y: centre.y + 1 }, centre, map.zoom, size, margin)]
+      const at = map.projection.fromWorldCoordinates({ x: centre.x + (p.x - zero.x) / (one.x - zero.x), y: centre.y + (p.y - zero.y) / (one.y - zero.y) })
+      return [at[0], at[1]]
+    },
     on: events.on,
     setRoute(bands) {
       lines.forEach((l) => map.removeChild(l))

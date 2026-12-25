@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useState } from 'react'
 import {
-  ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, type LucideIcon, MapPin, Merge, Music2, Pause, Play, RotateCcw, Ship, SkipBack, SkipForward, Undo2,
+  ArrowUp, ArrowUpLeft, ArrowUpRight, CornerUpLeft, CornerUpRight, Flag, type LucideIcon, MapPin, Merge, Music2, Pause, Play, RotateCcw, Ship, SkipBack, SkipForward, Undo2,
 } from 'lucide-react'
 import { clock, type Track } from './engine'
 import { distance, usesMiles } from './geo'
@@ -11,7 +11,7 @@ import { Cover } from './Trip'
 const SIDES: Record<Side, LucideIcon> = {
   left: CornerUpLeft, 'sharp left': CornerUpLeft, 'slight left': ArrowUpLeft, right: CornerUpRight, 'sharp right': CornerUpRight, 'slight right': ArrowUpRight, straight: ArrowUp, uturn: Undo2,
 }
-const iconOf = (t: Turn): LucideIcon => (t.type === 'arrive' ? MapPin : t.type === 'board' || t.type === 'land' ? Ship : t.type === 'roundabout' ? RotateCcw : t.type === 'merge' ? Merge : SIDES[t.side] ?? ArrowUp)
+const iconOf = (t: Turn): LucideIcon => (t.type === 'arrive' ? MapPin : t.type === 'stop' ? Flag : t.type === 'board' || t.type === 'land' ? Ship : t.type === 'roundabout' ? RotateCcw : t.type === 'merge' ? Merge : SIDES[t.side] ?? ArrowUp)
 
 /** For a road without a name. */
 const plain = (turn: Turn) => sayTurn(turn).replace(/^./, (c) => c.toUpperCase())
@@ -69,7 +69,7 @@ export function NowPlaying({ music, song, service, colour, within, turnAt, playi
   const link = song?.url ?? music.url
   return (
     <section className="now" aria-label="Playing" style={{ '--song': colour, '--within': within } as CSSProperties}>
-      <Cover image={song?.image ?? music.image} kind={music.kind} />
+      <Cover image={song ? song.image : music.image} kind={music.kind} />
       <p>
         <b>{song?.title ?? music.name}</b>
         <span>{song?.artist || service}{music.kind === 'spotify' && link && <> · <a href={link} target="_blank" rel="noreferrer">Spotify</a></>}</span>
@@ -99,7 +99,7 @@ export function StayForIt({ song, music, left, onStop }: { song: Track | undefin
   return (
     <section className="stay">
       <div>
-        <Cover image={song?.image ?? music.image} kind={music.kind} />
+        <Cover image={song ? song.image : music.image} kind={music.kind} />
         <p><b>{song?.title ?? music.name}</b><span>{clock(ms)} left. Stay for the end</span></p>
         <span className="bars" aria-hidden="true"><i /><i /><i /></span>
       </div>

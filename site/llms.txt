@@ -11,6 +11,8 @@ Say where you are starting and going, paste a playlist link, and Ri Maps lines t
 - Counted at 3.5 minutes a song: Spotify, Apple Music playlists, TIDAL, Amazon Music and others, until you paste their songs, which gives the real lengths.
 - Several playlists can be mixed in one trip. On the website, YouTube, SoundCloud and your own files play in the page.
 - Trips that can't be driven also work, as "what if" trips: real roads to a harbour, a ship along a real sea route, and a car or ship that moves with the music. One is ready made: Cape Town to Singapore, 56 countries, 43,679 km.
+- Trips can have up to six stops, each with a time to stay; the music waits there. Stops can be put in the shortest order.
+- Holding a finger on the map (or right-clicking) drops a point to go to, start from, stop at, or share as a link like https://rimaps.app/app/#point=51.50100,-0.14190&name=Meet+here
 - No live traffic data.
 - Privacy: trips, places and music stay on the device; see https://rimaps.app/privacy.html
 

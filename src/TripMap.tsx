@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import gsap from 'gsap'
 import type { LngLat, Path } from './geo'
+import { onHold } from './map/hold'
 import { calm, journey, useJourney } from './journey'
 import { createEngine } from './map'
 import type { Band, MapEngine, Padding, Pin, Provider } from './map/types'
@@ -35,6 +36,8 @@ interface Props {
   memories: { list: Memory[]; chosen: number; onChoose: (index: number) => void } | null
   /** Where to look before there is a trip. */
   home: LngLat | null
+  /** The sheet is pulled down to uncover more of the map, which stays as it is. */
+  still: boolean
   /** Where each song ends along the route, 0 to 1, and its colour. */
   cuts: number[]
   colours: string[]
@@ -42,12 +45,20 @@ interface Props {
   breaks: number[]
   theme: MapTheme
   /** The trip screen: a box at each song change, kept clear of what covers the map. */
-  trip: { boxes: SongBox[]; cover: Rect[]; onOpen: () => void } | null
+  trip: { boxes: SongBox[]; /** How far along the stops are. */ halts: number[]; cover: Rect[]; onOpen: () => void } | null
   traveller: string
   walking: boolean
   camera: Camera
   onCamera: (camera: Camera) => void
   onTraveller: () => void
+  /** Places to stop at on the way, in order. */
+  halts: LngLat[]
+  /** A point dropped on the map. */
+  point: LngLat | null
+  /** The point came from a link, so the map goes to it. */
+  goToPoint: boolean
+  /** A finger was held on the map. Null while no point can be dropped. */
+  onHold: ((at: LngLat) => void) | null
   /** A map from Google or Yandex couldn't be shown. */
   onFault: (message: string) => void
 }
@@ -114,8 +125,10 @@ function insets(map: DOMRect, cover: Rect[]): { padding: Padding; keepClear: Rec
 }
 
 export function TripMap(props: Props) {
-  const { provider, providerKey, traffic, path, imagined, sea, from, mine, to, here, done, home, cuts, colours, breaks, theme, trip, traveller, walking, camera, onTraveller, speed, memories } = props
+  const { provider, providerKey, traffic, path, imagined, sea, from, mine, to, here, done, home, still, halts, point, goToPoint, cuts, colours, breaks, theme, trip, traveller, walking, camera, onTraveller, speed, memories } = props
   const driving = !trip && here !== null
+  // A stop has its own mark, which a dot on top of it would hide.
+  const changes = useMemo(() => (trip?.halts.length ? cuts.filter((c) => !trip.halts.some((h) => Math.abs(h - c) < 0.03)) : cuts), [cuts, trip?.halts])
   const onWater = (at: number) => !!sea?.some(([a, b]) => at >= a && at < b)
   const flownOver = useJourney((j) => j.kind === 'fly' && onWater(j.at))
   const sailing = driving ? onWater(done) : flownOver
@@ -156,6 +169,12 @@ export function TripMap(props: Props) {
   }, [provider, providerKey, traffic, fixedDark])
 
   useEffect(() => map?.setTheme(theme), [map, theme])
+
+  useEffect(() => {
+    if (!map) return
+    const tell = (at: LngLat | null) => at && latest.current.onHold?.(at)
+    return map.held ? map.held(tell) : onHold(box.current!, (p) => tell(map.placeAt(p)))
+  }, [map])
 
   // The road already travelled turns grey, in steps, so the map isn't redrawn every second.
   const step = path ? Math.max(40, path.metres / 300) / path.metres : 1
@@ -221,6 +240,21 @@ export function TripMap(props: Props) {
     return () => pins.forEach((p) => p?.remove())
   }, [map, from, to, mine])
 
+  const haltsKey = halts.join('|')
+  useEffect(() => {
+    if (!map) return
+    const pins = halts.map((at, i) => map.pin(element('halt-pin', String(i + 1)), at))
+    return () => pins.forEach((p) => p.remove())
+  }, [map, haltsKey])
+
+  useEffect(() => {
+    if (!map || !point) return
+    const drop = element('drop-pin')
+    drop.append(element('drop-shadow'), element('drop-head'))
+    const pin = map.pin(drop, point)
+    return () => pin.remove()
+  }, [map, point])
+
   // Covers on the streets remembered
   useEffect(() => {
     if (!map || !memories) return
@@ -273,15 +307,29 @@ export function TripMap(props: Props) {
 
   // The map changes height between screens, so the view is set again once it has.
   const [frame, setFrame] = useState('')
-  useEffect(() => map?.on('settle', () => setFrame(`${map.size().w}x${map.size().h}`)), [map])
+  useEffect(() => map?.on('settle', () => {
+    // While the sheet moves, the map only reaches on underneath it.
+    if (!box.current?.closest('[data-moving]')) setFrame(`${map.size().w}x${map.size().h}`)
+  }), [map])
+  // Looking at one place, the map isn't moved again just because the sheet uncovered more of it.
+  const looked = useRef({ at: '', size: '' })
 
   useEffect(() => {
+    const before = looked.current
+    looked.current = { at: '', size: '' }
     if (!map || camera === 'free' || journey.get().kind === 'fly') return
     const animate = !calm()
+    const look = (place: LngLat, zoom: number) => {
+      const now = { at: `${place} ${zoom}`, size: `${map.size().w}x${map.size().h}` }
+      const same = before.at === now.at && (still || before.size === now.size)
+      looked.current = same ? before : now
+      if (!same) map.look(place, zoom)
+    }
     const { padding, keepClear: clear } = insets(box.current!.getBoundingClientRect(), trip?.cover ?? [])
     // The map credit sits just above the sheet, so no box goes there either.
     const { w: full, h: down } = map.size()
     setKeepClear(trip ? [...clear, { x: 0, y: down - padding.bottom - 36, w: Math.min(full, 300), h: 36 }] : clear)
+    if (point && goToPoint) return look(point, 15)
     if (memories) {
       const near = memories.list[memories.chosen]?.line
       if (near) map.fit(near, { top: 90, right: 60, bottom: 70, left: 60 }, animate)
@@ -301,11 +349,11 @@ export function TripMap(props: Props) {
     }
     const points = path ? path.slice(0, 1) : [from, to].filter((p): p is LngLat => !!p)
     if (!points.length) {
-      if (home) map.look(home, 12)
+      if (home) look(home, 12)
       return
     }
     if (points.length === 1 && !path) {
-      map.look(points[0], 15)
+      look(points[0], 15)
       return
     }
     const { w, h } = map.size()
@@ -321,7 +369,7 @@ export function TripMap(props: Props) {
     // While travelling the card overlaps the bottom of the map, so the road stays clear of it.
     const under = trip ? 0 : 32
     map.fit(points, { top: padding.top + along, bottom: padding.bottom + along + under, left: padding.left + across, right: padding.right + across }, animate)
-  }, [map, camera, path, from, to, here, done, sailing, walking, home, trip?.cover, frame, memories?.list, memories?.chosen])
+  }, [map, camera, path, from, to, here, done, sailing, walking, home, still, goToPoint && point, trip?.cover, frame, memories?.list, memories?.chosen])
 
   return (
     <div className="map-wrap">
@@ -330,7 +378,7 @@ export function TripMap(props: Props) {
         <button className="mover-button" onClick={onTraveller} aria-label="Change who is travelling">{sailing ? (driving ? <ShipFromAbove /> : <Traveller who="sailboat" />) : driving && traveller === 'car' ? <CarFromAbove /> : <Traveller who={traveller} />}</button>,
         moverEl,
       )}
-      {map && path && trip && <SongBoxes map={map} path={path} boxes={trip.boxes} changes={cuts} keepClear={keepClear} onOpen={trip.onOpen} />}
+      {map && path && trip && <SongBoxes map={map} path={path} boxes={trip.boxes} changes={changes} keepClear={keepClear} onOpen={trip.onOpen} />}
     </div>
   )
 }

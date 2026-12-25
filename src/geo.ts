@@ -18,6 +18,8 @@ export interface Route {
   ports?: [string, string]
   /** On a ready-made trip: where it passes, and how far along that is, 0 to 1. */
   stops?: Visit[]
+  /** How far along each stop of the traveller's own is, 0 to 1. */
+  halts?: number[]
 }
 export interface Visit { name: string; country: string; at: number }
 
@@ -87,6 +89,16 @@ export async function nearbyPlaces(tag: string, km: number, near: LngLat, signal
     .filter((p) => p.name !== 'Unnamed place')
     .sort((a, b) => metresBetween(near, a.at) - metresBetween(near, b.at))
     .slice(0, 6)
+}
+
+/** The place, house or street at a point on the map. */
+export async function placeAt(at: LngLat, signal: AbortSignal): Promise<Place | null> {
+  const params = new URLSearchParams({ lon: at[0].toFixed(5), lat: at[1].toFixed(5), limit: '6' })
+  if (/^en\b/.test(globalThis.navigator?.language ?? '')) params.set('lang', 'en')
+  const res = await fetch(`https://photon.komoot.io/reverse?${params}`, { signal })
+  if (!res.ok) throw new Error('Place names are not responding')
+  // A postcode is listed as a place of its own, but nobody meets at one.
+  return readPlaces(await res.json()).find((p) => p.kind !== 'postcode' && p.name !== 'Unnamed place') ?? null
 }
 
 /** Rough time from straight-line distance, for comparing places before asking for directions. */
@@ -175,10 +187,16 @@ export function readRoute(r: OsrmRoute): Route {
   const turns: Turn[] = []
   const roads = new Map<string, number>()
   let m = 0
-  const steps = r.legs.flatMap((leg, i) => leg.steps.filter((s) => !(s.maneuver.type === 'arrive' && i < r.legs.length - 1) && !(s.maneuver.type === 'depart' && i > 0 && s.distance === 0)))
+  const end = r.legs.length - 1
+  const steps = r.legs.flatMap((leg, i) => leg.steps.filter((s) => !(s.maneuver.type === 'depart' && i > 0 && s.distance === 0)).map((s) => ({ ...s, halfway: s.maneuver.type === 'arrive' && i < end })))
   // A city street is kept within a couple of metres. A country-long road doesn't need that, and would fill the phone.
   const loose = r.distance > 100_000 ? 5 : 2
+  const halts: number[] = []
   for (const step of steps) {
+    if (step.halfway) {
+      halts.push(m)
+      continue
+    }
     const turn = readTurn(step, m)
     // A point on the way is not a new start.
     if (turn && !(turn.type === 'depart' && turns.length)) turns.push(turn)
@@ -191,7 +209,7 @@ export function readRoute(r: OsrmRoute): Route {
     }
   }
   const via = [...roads].sort((a, b) => b[1] - a[1])[0]?.[0]
-  return { ms: r.duration * 1000, metres: r.distance, line, turns, ...(via ? { via } : {}) }
+  return { ms: r.duration * 1000, metres: r.distance, line, turns, ...(via ? { via } : {}), ...(halts.length ? { halts: halts.map((h) => h / (m || 1)) } : {}) }
 }
 
 async function askRoutes(mode: Mode, points: LngLat[], extra: string, signal: AbortSignal): Promise<Route[]> {
@@ -211,6 +229,40 @@ export async function fetchWays(mode: Mode, from: LngLat, to: LngLat, signal: Ab
     return way ? [way] : []
   }
   return (await askRoutes(mode, [from, to], '&alternatives=true', signal)).sort((a, b) => a.ms - b.ms)
+}
+
+/** Says each stop by its name, as something to reach on the way. */
+function announceHalts(route: Route, names: string[]): Route {
+  const { halts = [], turns = [], line } = route
+  const metres = cumulative(line).pop()!
+  const reached = halts.map((at, i): Turn => ({ m: at * metres, type: 'stop', side: 'straight', road: names[i] }))
+  return { ...route, turns: [...turns, ...reached].sort((a, b) => a.m - b.m || Number(b.type === 'stop') - Number(a.type === 'stop')) }
+}
+
+/**
+ * The way through several places in the order given. Asked for in one go where the service can; otherwise leg by leg,
+ * and `noRoad` says what to do about a leg without one. Null when there is no such way.
+ */
+export async function fetchThrough(mode: Mode, places: Place[], signal: AbortSignal, noRoad?: (from: LngLat, to: LngLat) => Promise<Route>): Promise<Route | null> {
+  const points = places.map((p) => p.at)
+  const names = places.slice(1, -1).map((p) => p.name)
+  const far = points.some((p, i) => i > 0 && metresBetween(points[i - 1], p) > FAR_METRES)
+  if (!far) {
+    const [way] = await askRoutes(mode, points, '', signal)
+    if (way?.halts?.length === names.length) return announceHalts(way, names)
+  }
+  if (!far && !noRoad) return null
+  const legs: Route[] = []
+  for (let i = 1; i < points.length; i++) {
+    const [road] = await fetchWays(mode, points[i - 1], points[i], signal)
+    const leg = road ?? (await noRoad?.(points[i - 1], points[i]))
+    if (!leg) return null
+    legs.push(leg)
+  }
+  const lengths = legs.map((l) => cumulative(l.line).pop()!)
+  const total = lengths.reduce((a, b) => a + b, 0) || 1
+  let sum = 0
+  return announceHalts({ ...joinRoutes(legs), halts: lengths.slice(0, -1).map((l) => (sum += l) / total) }, names)
 }
 
 /** The shortest line between two places on the globe, in so many steps. */
@@ -391,19 +443,24 @@ export function distance(metres: number): string {
 }
 
 /** Links that open a route in another map, in its app when installed. No `from` means "where I am now". */
-export function mapLinks(mode: Mode, from: LngLat | null, to: LngLat): { name: string; url: string }[] {
+export function mapLinks(mode: Mode, from: LngLat | null, to: LngLat, via: LngLat[] = []): { name: string; url: string }[] {
   const point = (p: LngLat) => `${p[1].toFixed(6)},${p[0].toFixed(6)}`
   const google = new URLSearchParams({ api: '1', destination: point(to), travelmode: mode === 'walk' ? 'walking' : 'driving' })
   if (from) google.set('origin', point(from))
-  const yandex = new URLSearchParams({ rtext: `${from ? point(from) : ''}~${point(to)}`, rtt: mode === 'walk' ? 'pd' : 'auto' })
+  if (via.length) google.set('waypoints', via.map(point).join('|'))
+  const yandex = new URLSearchParams({ rtext: [from ? point(from) : '', ...via.map(point), point(to)].join('~'), rtt: mode === 'walk' ? 'pd' : 'auto' })
   const apple = new URLSearchParams({ daddr: point(to), dirflg: mode === 'walk' ? 'w' : 'd' })
   if (from) apple.set('saddr', point(from))
+  // Apple's older address knows no stops.
+  const through = new URLSearchParams({ ...(from ? { source: point(from) } : {}), destination: point(to), mode: mode === 'walk' ? 'walking' : 'driving' })
+  via.forEach((p) => through.append('waypoint', point(p)))
   const waze = new URLSearchParams({ ll: point(to), navigate: 'yes' }) // always starts from where you are
   return [
     { name: 'Google Maps', url: `https://www.google.com/maps/dir/?${google}` },
     { name: 'Yandex Maps', url: `https://yandex.com/maps/?${yandex}` },
-    ...(mode === 'drive' ? [{ name: 'Waze', url: `https://waze.com/ul?${waze}` }] : []),
-    { name: 'Apple Maps', url: `https://maps.apple.com/?${apple}` },
+    // Waze goes to one place only.
+    ...(mode === 'drive' && !via.length ? [{ name: 'Waze', url: `https://waze.com/ul?${waze}` }] : []),
+    { name: 'Apple Maps', url: via.length ? `https://maps.apple.com/directions?${through}` : `https://maps.apple.com/?${apple}` },
   ]
 }
 
@@ -457,7 +514,7 @@ export async function nameOf(at: LngLat, longTrip: boolean, signal: AbortSignal)
 }
 
 /** Google's route for the same trip, with today's traffic when driving. Needs the Routes API on the traveller's key. */
-export async function fetchGoogleRoute(mode: Mode, from: LngLat, to: LngLat, key: string, signal: AbortSignal): Promise<Route | null> {
+export async function fetchGoogleRoute(mode: Mode, from: LngLat, to: LngLat, key: string, signal: AbortSignal, via: Place[] = []): Promise<Route | null> {
   const point = ([lng, lat]: LngLat) => ({ location: { latLng: { latitude: lat, longitude: lng } } })
   const res = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
     method: 'POST',
@@ -465,11 +522,12 @@ export async function fetchGoogleRoute(mode: Mode, from: LngLat, to: LngLat, key
     headers: {
       'Content-Type': 'application/json',
       'X-Goog-Api-Key': key,
-      'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.geoJsonLinestring',
+      'X-Goog-FieldMask': `routes.duration,routes.distanceMeters,routes.polyline.geoJsonLinestring${via.length ? ',routes.legs.distanceMeters' : ''}`,
     },
     body: JSON.stringify({
       origin: point(from),
       destination: point(to),
+      ...(via.length ? { intermediates: via.map((p) => point(p.at)) } : {}),
       travelMode: mode === 'walk' ? 'WALK' : 'DRIVE',
       ...(mode === 'drive' ? { routingPreference: 'TRAFFIC_AWARE' } : {}),
       polylineEncoding: 'GEO_JSON_LINESTRING',
@@ -479,5 +537,9 @@ export async function fetchGoogleRoute(mode: Mode, from: LngLat, to: LngLat, key
   const route = (await res.json()).routes?.[0]
   const line: LngLat[] | undefined = route?.polyline?.geoJsonLinestring?.coordinates
   if (!route || !line || line.length < 2) return null
-  return { ms: parseFloat(route.duration) * 1000, metres: route.distanceMeters ?? 0, line }
+  const found = { ms: parseFloat(route.duration) * 1000, metres: route.distanceMeters ?? 0, line }
+  if (!via.length) return found
+  let sum = 0
+  const halts = ((route.legs ?? []) as { distanceMeters?: number }[]).slice(0, -1).map((l) => (sum += l.distanceMeters ?? 0) / (found.metres || 1))
+  return halts.length === via.length ? announceHalts({ ...found, halts }, via.map((p) => p.name)) : null
 }

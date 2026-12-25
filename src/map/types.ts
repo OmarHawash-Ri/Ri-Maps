@@ -14,6 +14,10 @@ export interface MapEngine {
   /** Where a place is on screen, in pixels from the map's top left. Null until the map is ready. */
   project(p: LngLat): Point | null
   size(): { w: number; h: number }
+  /** The place under a point of the map. Null until the map is ready. */
+  placeAt(p: Point): LngLat | null
+  /** For a map that is touched without the page knowing: where a finger was held. */
+  held?(fn: (at: LngLat) => void): () => void
   /** move: while the view changes. settle: when it stops. drag: the traveller moved it by hand. */
   on(event: 'move' | 'settle' | 'drag', fn: () => void): () => void
   setRoute(bands: Band[]): void

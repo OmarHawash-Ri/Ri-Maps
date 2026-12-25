@@ -14,6 +14,7 @@ interface NativeMap {
   look(options: { at: LngLat; zoom: number }): Promise<void>
   follow(options: { at: LngLat; zoom: number; bearing: number; animate: boolean }): Promise<void>
   addListener(event: 'camera' | 'settle' | 'drag', fn: (camera: Camera) => void): Promise<PluginListenerHandle>
+  addListener(event: 'hold', fn: (at: { lng: number; lat: number }) => void): Promise<PluginListenerHandle>
 }
 
 const Native = registerPlugin<NativeMap>('NativeMap')
@@ -31,7 +32,7 @@ export function screenOf({ lng, lat, x, y, ex, ey }: Camera, at: LngLat): Point 
 }
 
 /** Everything that lies on top of the map and should be touched instead of it. */
-const COVERS = '.panel, .head, .turn, .recentre, .tabs, .memory-pin, .map-tools > *, .song-box:not(.song-box--none), .mover-button'
+const COVERS = '.panel, .head, .turn, .recentre, .tabs, .memory-pin, .point-card, .tip, .map-tools > *, .song-box:not(.song-box--none), .mover-button'
 
 /** A road across a country has tens of thousands of points, more than Apple's map can draw smoothly. */
 export function lighten(bands: Band[], most = 1500): Band[] {
@@ -100,7 +101,7 @@ export async function createApple(box: HTMLElement, { theme, traffic }: EngineOp
   const sizes = new ResizeObserver(soon)
   sizes.observe(box)
   sizes.observe(document.body)
-  const moments = ['scroll', 'resize', 'transitionend', 'animationend', 'focusin', 'focusout']
+  const moments = ['scroll', 'resize', 'transitionend', 'animationend', 'sheet', 'focusin', 'focusout']
   moments.forEach((m) => addEventListener(m, soon, true))
   // In case something moved without telling anyone.
   const check = setInterval(soon, 500)
@@ -109,6 +110,11 @@ export async function createApple(box: HTMLElement, { theme, traffic }: EngineOp
   return {
     project: (p) => (camera ? screenOf(camera, p) : null),
     size: () => ({ w: box.clientWidth, h: box.clientHeight }),
+    placeAt: () => null, // the page never feels a finger on this map; `held` tells
+    held(fn) {
+      const listener = Native.addListener('hold', ({ lng, lat }) => fn([lng, lat]))
+      return () => void listener.then((l) => l.remove())
+    },
     on: events.on,
     setRoute(bands) {
       // The road is drawn whole, once it stops changing: Apple's map redraws a line from scratch.

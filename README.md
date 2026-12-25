@@ -29,7 +29,9 @@
 - **Songs, not minutes:** how many songs away a place is, and music that ends as you arrive.
 - **Any playlist:** paste a link from Spotify, YouTube, SoundCloud, Apple Music, Deezer and more, or add your own files.
 - **Several at once:** mix playlists from YouTube, SoundCloud and your files. On the website they play right beside the map.
-- **A road in colour:** every song is a stretch of the way, with its cover beside it.
+- **A road in colour:** every song is a stretch of the way, with its own cover beside it.
+- **Stops:** add up to six on the way and say how long you stay. The music waits there, and goes on when you do.
+- **Points:** press and hold the map to drop a point. Go there, start there, add it as a stop, or share it as a link.
 - **Turns in time:** a voice calls each turn, and says when one falls as a song ends.
 - **What if:** trips nobody can drive work too. Drive to a harbour, sail round the land on a real sea route, and drive on; the car or ship moves with your music. Try Cape Town to Singapore through 56 countries.
 - **It keeps up:** skip a song and the road changes; miss a turn and it finds a new way.

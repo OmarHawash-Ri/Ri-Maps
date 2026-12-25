@@ -57,7 +57,7 @@ export async function spotifySongs(ids: string[]): Promise<Found> {
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
-interface Hit { title?: string; title_short?: string; duration?: number; artist?: { name?: string }; album?: { cover_medium?: string } }
+export interface Hit { title?: string; title_short?: string; duration?: number; artist?: { name?: string }; album?: { cover_medium?: string } }
 
 /** The first answer that really is the song asked for. */
 export function bestHit(song: Named, hits: Hit[]): Hit | undefined {
@@ -67,10 +67,10 @@ export function bestHit(song: Named, hits: Hit[]): Hit | undefined {
 }
 
 /** Asks Deezer for each name. It answers only as a script, so that runs in a sealed frame, as in `links.ts`. */
-export async function namedSongs(names: Named[]): Promise<Found> {
+export async function askNames(names: Named[]): Promise<Record<number, Hit[]>> {
   const asks = names.flatMap((n, i) => (n.ms ? [] : [{ i, q: `${n.artist} ${n.title}`.trim() }]))
-  const answers = asks.length
-    ? await hear<Record<number, Hit[]>>(
+  return asks.length
+    ? hear<Record<number, Hit[]>>(
       (frame) => {
         frame.setAttribute('sandbox', 'allow-scripts')
         const list = JSON.stringify(asks).replace(/</g, '\\u003c')
@@ -81,6 +81,10 @@ asks.forEach(({i,q},n)=>setTimeout(()=>{window['got'+i]=(d)=>done(i,(d&&d.data)|
       20_000 + asks.length * DEEZER_GAP_MS,
     )
     : {}
+}
+
+export async function namedSongs(names: Named[]): Promise<Found> {
+  const answers = await askNames(names)
   let guessed = 0
   const tracks = names.map((n, i): Track => {
     const hit = n.ms ? undefined : bestHit(n, Array.isArray(answers[i]) ? answers[i] : [])

@@ -60,7 +60,7 @@ const ARROWS: Record<Side, string> = {
 export const liveTurns = (turns: Turn[], metres: number): LiveTurn[] =>
   turns.filter((t) => t.type !== 'depart').map((t) => ({
     at: Number(Math.min(1, t.m / Math.max(1, metres)).toFixed(6)),
-    symbol: t.type === 'arrive' ? 'mappin' : t.type === 'board' || t.type === 'land' ? 'ferry.fill' : t.type === 'roundabout' ? 'arrow.counterclockwise' : t.type === 'merge' ? 'arrow.merge' : (ARROWS[t.side] ?? 'arrow.up'),
+    symbol: t.type === 'arrive' ? 'mappin' : t.type === 'stop' ? 'flag.fill' : t.type === 'board' || t.type === 'land' ? 'ferry.fill' : t.type === 'roundabout' ? 'arrow.counterclockwise' : t.type === 'merge' ? 'arrow.merge' : (ARROWS[t.side] ?? 'arrow.up'),
     // A road without a name still needs a word for what to do.
     road: t.type === 'arrive' ? '' : (t.type === 'board' || t.type === 'land' ? '' : [t.type === 'roundabout' && t.exit ? `Exit ${t.exit}` : '', t.road].filter(Boolean).join(', ')) || sayTurn(t).replace(/^./, (c) => c.toUpperCase()),
   }))

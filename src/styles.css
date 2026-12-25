@@ -80,7 +80,7 @@ main:not([data-provider='ri']) .map-wrap { height: calc(var(--map) - 22px); } /*
 }
 /* Fills in below a short sheet while it glides up. */
 main { overflow: clip; }
-.panel::after { content: ''; position: absolute; inset: 100% 0 auto; height: 80dvh; background: inherit; }
+.panel::after { content: ''; position: absolute; z-index: -1; inset: 100% 0 auto; height: 80dvh; background: inherit; }
 .group { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
 .panel > .group { margin-top: 11px; }
 
@@ -253,10 +253,10 @@ main[data-stage='plan']:not([data-provider='ri']) .map-wrap { height: auto; bott
 [data-stage='travel'] .grab { margin: -14px -14px -9px; }
 @media (max-width: 859px) {
   /* The finger moves the sheet here, so the page must not take the gesture for itself. */
-  [data-stage='plan'] .panel, .sheet > header { touch-action: none; }
+  [data-stage='plan'] .panel, .sheet > header, .grab, [data-stage='ask'] .home > h1 { touch-action: none; }
 }
 @media (min-width: 860px) { .grab { display: none; } }
-[data-low] .panel > :not(.grab, .trip, .actions, .banner) { display: none; }
+[data-stage='plan'][data-low] .panel > :not(.grab, .trip, .actions, .banner) { display: none; }
 .countries summary { padding: 10px 2px; font-weight: 500; cursor: pointer; }
 [data-stage='plan'] .actions + .text-button { min-height: 29px; margin-block: -4px; }
 @media (max-width: 360px) {
@@ -342,7 +342,6 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
 [data-stage='ask'] .panel > .banner, [data-stage='ask'] .panel > .error { margin-inline: 14px; }
 [data-stage='ask'] .round { width: 40px; height: 40px; background: var(--sheet); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.16), 0 4px 13px rgb(0 0 0 / 0.14); }
 .home { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 0 14px; color: var(--text); font: 400 14px/1.3 'Geist Variable', system-ui, Roboto, 'Segoe UI', sans-serif; }
-.home::before { content: ''; align-self: center; width: 32px; height: 4px; margin-bottom: -5px; border-radius: 3px; background: var(--soft-press); }
 .home h1, .home h2, .home b { font-weight: 600; letter-spacing: -0.01em; }
 .home h1 { font-size: 20px; line-height: 1.2; }
 .home h2 { font-size: 15px; }
@@ -358,19 +357,21 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
 
 
 .home .place ul { inset: calc(100% + 5px) auto auto 0; max-height: 46dvh; padding: 4px 0; background: var(--sheet); color: var(--text); border: 1px solid var(--rule); border-radius: 9px; box-shadow: 0 11px 29px rgb(0 0 0 / 0.22); }
-.home .place li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'icon name far' 'icon where far'; align-items: center; column-gap: 11px; padding: 7px 11px; border-radius: 0; }
-.home .place li[aria-selected='true'], .home .place li:hover { background: var(--soft); }
-.home .place li svg { grid-area: icon; box-sizing: content-box; padding: 8px; border-radius: 50%; background: var(--soft-press); color: var(--text-2); }
-.home .place li b { grid-area: name; font-size: 14px; }
-.home .place li span { grid-area: where; color: var(--text-2); font-size: 12px; font-weight: 400; }
-.home .place li b, .home .place li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home .place li em { grid-area: far; color: var(--text-2); font-style: normal; font-size: 12px; }
+:is(.home, .head-card) .place li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'icon name far' 'icon where far'; align-items: center; column-gap: 11px; padding: 7px 11px; border-radius: 0; }
+:is(.home, .head-card) .place li[aria-selected='true'], :is(.home, .head-card) .place li:hover { background: var(--fill); }
+:is(.home, .head-card) .place li svg { grid-area: icon; box-sizing: content-box; padding: 8px; border-radius: 50%; background: var(--soft-press); color: var(--text-2); }
+:is(.home, .head-card) .place li b { grid-area: name; font-size: 14px; }
+:is(.home, .head-card) .place li span { grid-area: where; color: var(--text-2); font-size: 12px; font-weight: 400; }
+:is(.home, .head-card) .place li b, :is(.home, .head-card) .place li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.home, .head-card) .place li em { grid-area: far; color: var(--text-2); font-style: normal; font-size: 12px; }
 
 .kinds { display: flex; gap: 7px; margin: -2px -14px; padding: 2px 14px; overflow-x: auto; scrollbar-width: none; }
 .kinds button { display: flex; flex: none; align-items: center; gap: 5px; height: 32px; padding: 0 13px 0 11px; border: 0; border-radius: 12px; background: var(--soft); font-size: 14px; font-weight: 500; cursor: pointer; }
 .kinds button svg { color: var(--text-2); }
 .home .kinds button[aria-pressed='true'] { background: var(--text); color: var(--sheet); }
 .kinds button[aria-pressed='true'] svg { color: inherit; }
+/* Only a finger can swipe a row. Everywhere else every kind is shown at once. */
+@media not all and (pointer: coarse) { .kinds { flex-wrap: wrap; overflow-x: visible; } }
 
 .rows button { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: 'icon name end' 'icon where end'; align-items: center; column-gap: 11px; width: 100%; min-height: 54px; padding: 7px 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .rows li + li button { box-shadow: 0 -1px 0 var(--rule); }
@@ -416,7 +417,6 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
   .map .maplibregl-ctrl-top-left, [data-stage='plan'] .map .maplibregl-ctrl-top-left { bottom: 7px; }
   .map-tools { top: 14px; right: 14px; }
   [data-stage='ask'] .panel { min-height: 100dvh; margin: 0; padding-top: 18px; border-radius: 0; }
-  .home::before { display: none; }
   .panel { width: 403px; min-height: 100dvh; margin: 0; padding: 22px 20px 36px; border-radius: 0; box-shadow: 5px 0 22px rgb(8 17 30 / 0.14); }
   [data-stage='plan'] .map-wrap { inset: 0; }
   main[data-stage='plan']:not([data-provider='ri']) .map-wrap { inset: 0 0 0 403px; }
@@ -431,7 +431,6 @@ dialog::backdrop { background: rgb(6 8 12 / 0.45); }
   button:active:enabled, .button:active, .chip:active { transform: scale(0.97); }
   [data-stage='travel'] .trip-count strong { animation: count 360ms var(--ease); }
   .arrived-mark { animation: rise 520ms var(--ease); }
-  dialog[open] { animation: arrive 320ms var(--ease); }
   .song-box, .song-boxes polyline, .song-boxes circle { transition: opacity 260ms var(--ease); }
   .bars i { animation: beat 620ms ease-in-out infinite alternate; }
   .ship .wake { animation: wake 1.6s ease-in-out infinite alternate; }
@@ -583,7 +582,7 @@ dialog { border-radius: 18px 18px 0 0; }
     position: fixed; inset: 14px auto 14px 14px; width: 392px; min-height: 0; margin: 0; padding-block: 18px; overflow-y: auto;
     border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px var(--line), 0 18px 48px rgb(10 14 24 / 0.2);
   }
-  main[data-provider='ri'][data-stage='plan'] .panel { top: auto; max-height: calc(100dvh - 90px); padding: 14px; }
+  main[data-provider='ri'][data-stage='plan'] .panel { top: auto; max-height: calc(100dvh - var(--head, 90px) - 32px); padding: 14px; }
   main[data-provider='ri'] .map .maplibregl-ctrl-top-left { left: auto; right: 7px; bottom: 7px; }
   .welcome { padding-inline: max(24px, calc(50vw - 200px)); }
   dialog { border-radius: 18px; }
@@ -653,15 +652,22 @@ input, select, textarea, .home input, .home .place input { -webkit-user-select: 
 
 /* ---------- The trip: covers on the road, and the ways there ---------- */
 .head { align-items: flex-start; }
-.head-card { position: relative; flex: 1; display: grid; grid-template-columns: 14px minmax(0, 1fr) 32px; align-items: center; column-gap: 9px; padding: 2px 6px 2px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
-.head-card .place { position: static; grid-column: 2; min-width: 0; }
-.head-card .place:last-of-type { grid-column: 2 / 4; border-top: 1px solid var(--line); }
+.head-card { position: relative; flex: 1; min-width: 0; padding: 2px 6px 2px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
+.leg { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; column-gap: 9px; }
+.leg + .leg .place { border-top: 1px solid var(--line); }
+.head-card .place { position: static; min-width: 0; }
 .head-card .place > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .head-card input { width: 100%; height: 38px; padding: 0; border: 0; outline: 0; background: none; color: var(--second); text-overflow: ellipsis; }
-.head-card .place:last-of-type input { color: var(--ink); font-weight: 600; }
-.head-card .route-mark { --text: var(--ink); width: 9px; height: 9px; }
+.head-card .leg:last-of-type input { color: var(--ink); font-weight: 600; }
+.leg > .route-mark, .leg > .halt-mark { grid-column: 1; justify-self: center; }
+.head-card .route-mark { --text: var(--ink); width: 9px; height: 9px; margin: 0; }
 .head-card .route-mark:not(.route-mark--to)::after { height: 24px; top: 11px; left: 0.5px; }
-.head-card .route-locate { width: 32px; height: 32px; }
+.head-card .route-locate { width: 32px; height: 32px; margin: 0; }
+.halt-mark { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 10.5px; font-style: normal; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.stay-chip { min-height: 26px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--fill); color: var(--second); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.leg-button { display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+.order-chip { display: block; width: 100%; min-height: 34px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--accent); font-size: 13px; font-weight: 500; cursor: pointer; }
+.head-card { --soft: var(--fill); --soft-press: var(--fill-press); --text: var(--ink); --text-2: var(--muted); }
 .head-card .place :is(ul, .finding) { position: absolute; z-index: 6; inset: calc(100% + 6px) 0 auto; max-height: 46dvh; overflow: auto; border-radius: 14px; background: var(--card); box-shadow: var(--lift); }
 .trip-count { align-items: baseline; gap: 8px; padding: 0; border-radius: 0; background: none; box-shadow: none; }
 .trip-count strong { font-size: 25px; font-weight: 650; letter-spacing: -0.03em; color: var(--ink); white-space: nowrap; }
@@ -792,3 +798,132 @@ input, select, textarea, .home input, .home .place input { -webkit-user-select: 
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @keyframes found { from { opacity: 0; transform: translateY(6px); } }
 @keyframes measure { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+
+/* ---------- Pulling: sheets move with the finger, and the map stays still beneath them ---------- */
+.grab::before { transition: width 200ms var(--ease), background-color 200ms var(--ease); }
+[data-held] > .grab::before, [data-held] > .sheet > header::before { width: 54px; background: var(--muted); }
+.panel { scroll-margin-top: calc(var(--top) + 7px); }
+dialog::backdrop { opacity: calc(1 - var(--pull, 0)); transition: opacity 220ms var(--ease); }
+dialog[data-held]::backdrop { transition: none; }
+dialog[data-leaving]::backdrop { opacity: 0; }
+@media (max-width: 859px) {
+  /* Down, the sheet keeps the search and the nearby row. Held sideways there is little to give, so it moves only a bit. */
+  :root { --peek: max(44dvh + 48px, 100dvh - 240px - var(--bottom)); }
+  [data-stage='ask'] .grab { height: 23px; margin: -9px 0 -10px; }
+  [data-stage='ask'][data-low] { --map: var(--peek); }
+  /* At home the map already reaches as far down as the sheet can go, with its middle in the part that shows first. */
+  main[data-provider='ri'][data-stage='ask'] .map-wrap { top: calc(44dvh - var(--peek)); height: calc(2 * var(--peek) - 44dvh); }
+  main[data-provider='ri'][data-stage='ask'] .map .maplibregl-ctrl-top-left { bottom: calc(var(--peek) - var(--map) + 27px); }
+  /* Other maps keep their logo in view, so they reach under the sheet only while it moves. */
+  main[data-moving]:not([data-provider='ri']) .map-wrap { height: 100dvh; bottom: auto; }
+  [data-stage='plan'] .panel > :not(.grab, .trip, .actions, .banner) { transition: opacity 200ms var(--ease); }
+  [data-stage='plan'] .panel[data-held] > :not(.grab, .trip, .actions, .banner) { opacity: calc(1 - 0.85 * var(--pull, 0)); transition: none; }
+  .sheet > header::before { content: ''; position: absolute; left: 50%; top: 6px; width: 38px; height: 5px; border-radius: 5px; background: var(--fill-press); translate: -50% 0; transition: width 200ms var(--ease), background-color 200ms var(--ease); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]::backdrop { animation: dim 300ms var(--ease); }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 860px) {
+  dialog[open] { animation: arrive 320ms var(--ease); }
+}
+@keyframes dim { from { opacity: 0; } }
+
+/* The nearby row: small to look at, with room around each for a finger. */
+.kinds { gap: 6px; margin-block: -7px; padding-block: 7px; }
+.kinds button { position: relative; height: 30px; gap: 4px; padding: 0 10px 0 8px; font-size: 13px; }
+.kinds button::before { content: ''; position: absolute; inset: -7px -3px; }
+.kinds button svg { width: 14px; height: 14px; }
+@media not all and (pointer: coarse) { .kinds button::before { inset: -3px; } }
+.panel, dialog { scrollbar-width: thin; scrollbar-color: var(--fill-press) transparent; }
+dialog:focus { outline: 0; }
+
+/* ---------- A song without a cover shows its number, in its own colour ---------- */
+.song-box > b { display: block; min-width: 0; padding: 0; background: none; color: inherit; font-size: 15px; }
+.song-box--small > b { font-size: 12px; }
+
+/* ---------- Stops, and points dropped on the map ---------- */
+.halt-pin { display: grid; place-items: center; width: 25px; height: 25px; border: 2.5px solid #fff; border-radius: 50%; background: #84601f; color: #fff; font: 700 12px/1 'Geist Variable', system-ui, sans-serif; font-variant-numeric: tabular-nums; box-shadow: var(--lift); }
+.drop-pin { position: relative; width: 0; height: 0; }
+.drop-head { position: absolute; left: -15px; top: -38px; width: 30px; height: 30px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: #84601f; box-shadow: -2px 2px 7px rgb(10 14 24 / 0.32); rotate: -45deg; }
+.drop-head::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #fff; }
+.drop-shadow { position: absolute; left: -7px; top: -3px; width: 14px; height: 6px; border-radius: 50%; background: rgb(10 14 24 / 0.3); filter: blur(1.5px); }
+.point-card { position: fixed; z-index: 7; inset: auto 10px calc(10px + var(--bottom)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 13px; padding: 14px; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 16px 44px rgb(10 14 24 / 0.3); touch-action: none; }
+.point-card header { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: start; gap: 12px; }
+.point-mark { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--fill); color: var(--accent); }
+.point-card p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.point-card p b { font-size: 17px; letter-spacing: -0.02em; }
+.point-card p span, .point-card p small { color: var(--muted); font-size: 13px; }
+.point-actions { display: flex; gap: 6px; }
+.point-actions .button { flex: 1 1 auto; gap: 6px; min-height: 45px; padding-inline: 9px; font-size: 14px; white-space: nowrap; }
+.point-actions .square { flex: none; width: 45px; padding: 0; }
+.tip { position: fixed; z-index: 3; left: 50%; top: calc(var(--top) + 14px); translate: -50% 0; min-height: 36px; padding: 0 15px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--card) 92%, transparent); color: var(--second); box-shadow: var(--lift); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.halt { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 11px; padding: 9px 9px 9px 13px; border-radius: 14px; background: var(--card); box-shadow: var(--card-edge); }
+.halt > svg { color: var(--accent); }
+.halt p > *, .halt-list p > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.halt p span, .halt-list p span { color: var(--muted); font-size: 13px; }
+.halt .button { min-height: 42px; }
+.halt-list { overflow: hidden; border-radius: 12px; background: var(--card); box-shadow: var(--card-edge); }
+.halt-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 11px; min-height: 54px; padding: 7px 12px; }
+.halt-list li + li { border-top: 1px solid var(--line); }
+.halt-list [data-done] { opacity: 0.5; }
+[data-stage='travel']:has(.halt) { --map: calc(100dvh - 232px - var(--bottom)); }
+@media (min-width: 860px) {
+  .point-card { inset: auto auto 24px 424px; width: 376px; }
+  .tip { left: calc(50% + 203px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drop-head { animation: drop 420ms cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+  .drop-shadow { animation: land 420ms var(--ease) both; }
+  .tip { animation: found 420ms 900ms var(--ease) backwards; }
+  .leg:not(:first-child, :last-of-type) { animation: found 240ms var(--ease); }
+}
+@keyframes drop { from { opacity: 0; translate: 0 -46px; } 40% { opacity: 1; } }
+@keyframes land { from { opacity: 0; scale: 0.3; } }
+
+/* ---------- Phones: compact, so more fits above the thumb. What is read while driving keeps its size. ---------- */
+@media (max-width: 859px) {
+  .home { gap: 12px; }
+  .home h1 { font-size: 22px; }
+  .home .route-card { padding: 1px 6px 1px 13px; border-radius: 14px; }
+  .home .route-card input { height: 45px; }
+  .home .route-card .route-mark { margin-top: 17px; }
+  .home .route-card .route-mark:not(.route-mark--to)::after { height: 27px; }
+  .home .route-card .route-locate { width: 34px; height: 34px; margin-top: 5px; }
+  .paste > div { padding: 3px 4px 3px 13px; border-radius: 13px; }
+  .paste input { height: 38px; }
+  .paste button { width: 36px; height: 36px; }
+  .rows button { min-height: 50px; padding-block: 5px; }
+  .rows button > svg:first-child { padding: 7px; }
+  .rows em b { font-size: 17px; }
+  .cover, .covers > i, .covers button { width: 84px; }
+  .cover { height: 84px; }
+  .covers > i { height: 116px; }
+  .tabs { padding-top: 4px; }
+  .tabs button { min-height: 43px; gap: 2px; padding: 3px; }
+  .tabs svg { width: 20px; height: 20px; }
+  [data-stage='ask'] .panel { padding-bottom: calc(72px + var(--bottom)); }
+
+  .trip { gap: 6px; }
+  .trip-title h1 { font-size: 19px; }
+  .trip-count strong { font-size: 23px; }
+  .trip-count span, .trip-count time { font-size: 13px; }
+  [data-stage='plan'] .button { min-height: 45px; }
+  [data-stage='plan'] .button.square { width: 45px; }
+  .ways { gap: 6px; }
+  .ways button { min-height: 47px; padding-block: 5px; }
+  .ways .ways-more { min-height: 34px; }
+  .music-row { padding: 6px 9px; }
+  .music-row .tile { width: 38px; height: 38px; }
+  .music-row { grid-template-columns: 38px minmax(0, 1fr) auto; }
+
+  .sheet { gap: 16px; }
+  .sheet > header { padding-top: 18px; }
+  .sheet > header h2 { font-size: 17px; }
+  .list button, .mix li { min-height: 54px; padding-block: 7px; }
+  .line { min-height: 50px; }
+  .lines > * { padding-block: 9px; }
+  .segments button { min-height: 38px; }
+  .providers button { min-height: 52px; padding-block: 7px; }
+}
+/* Installed, the page can't zoom into a box, so its text can match the rest. */
+:root[data-app] :is(input, select, textarea), :root[data-app] .home input, :root[data-app] .home .place input { font-size: 15px; }

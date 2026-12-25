@@ -33,7 +33,7 @@ export function PasteLink({ music, onMusic, onRead, onChannel }: Props) {
     const total = ids.length || names.length
     setBusy(`Looking up ${total} ${songsWord(total)}`)
     const { tracks, guessed } = spotify ? await spotifySongs(ids) : await namedSongs(names)
-    onMusic({ ...music, tracks: tracks.map((t) => ({ ...t, image: t.image ?? music.image })) })
+    onMusic({ ...music, tracks })
     const known = total - guessed
     setNote(guessed ? `Found the length of ${known} ${songsWord(known)}. ${guessed === 1 ? 'One other counts as 3½ minutes' : `The other ${guessed} count as 3½ minutes each`}` : `Every song in “${music.name}” now has its real length`)
   }

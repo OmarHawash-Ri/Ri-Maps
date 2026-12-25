@@ -97,6 +97,10 @@ export async function createGoogle(box: HTMLElement, { theme, key, traffic }: En
       return at ? { x: at.x, y: at.y } : null
     },
     size: () => ({ w: box.clientWidth, h: box.clientHeight }),
+    placeAt(p) {
+      const at = projector.getProjection()?.fromContainerPixelToLatLng(new google.maps.Point(p.x, p.y))
+      return at ? [at.lng(), at.lat()] : null
+    },
     on: events.on,
     setRoute(bands: Band[]) {
       const wanted = [

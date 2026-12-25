@@ -9,6 +9,8 @@ export interface Track {
   url?: string
   /** Its cover, when the service has one. */
   image?: string
+  /** Its cover was looked for, whether there was one or not. */
+  looked?: boolean
   /** Its owner lets only YouTube's own site play it. */
   away?: boolean
   /** Known only for audio files with tags. Spotify doesn't share genres. */

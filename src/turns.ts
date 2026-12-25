@@ -6,7 +6,7 @@ export interface Lane { sides: Side[]; use: boolean }
 export interface Turn {
   /** Metres from the start of the route. */
   m: number
-  type: 'depart' | 'turn' | 'keep' | 'exit' | 'ramp' | 'merge' | 'roundabout' | 'arrive' | 'board' | 'land'
+  type: 'depart' | 'turn' | 'keep' | 'exit' | 'ramp' | 'merge' | 'roundabout' | 'arrive' | 'stop' | 'board' | 'land'
   side: Side
   /** The road it leads onto. */
   road: string
@@ -52,6 +52,7 @@ export function sayTurn({ type, side, road, exit }: Turn): string {
   const onto = road ? ` onto ${road}` : ''
   if (type === 'board') return `board the ship at ${road}`
   if (type === 'land') return `leave the ship at ${road}`
+  if (type === 'stop') return `you reach ${road}`
   if (type === 'arrive') return side === 'left' || side === 'right' ? `you arrive, on the ${side}` : 'you arrive'
   if (type === 'roundabout') return exit ? `at the roundabout, take the ${NTH[exit] ?? `${exit}th`} exit${onto}` : `go round the roundabout${onto}`
   if (side === 'uturn') return `make a U-turn${onto}`
@@ -87,7 +88,7 @@ export function ahead(turns: Turn[], metres: number): { index: number; turn: Tur
 }
 
 /** The name of the road at a point of the route. */
-export const roadAt = (turns: Turn[], metres: number): string => turns.filter((t) => t.m <= metres && t.road).pop()?.road ?? ''
+export const roadAt = (turns: Turn[], metres: number): string => turns.filter((t) => t.m <= metres && t.road && t.type !== 'stop').pop()?.road ?? ''
 
 export interface Cue { text: string; /** Good to say aloud: the turn falls where one song hands over to the next. */ aloud: boolean }
 
@@ -128,7 +129,7 @@ export function announce(turns: Turn[], metres: number, speed: number, mode: Mod
   said.add(`${index}:${stage}`)
   const what = sayTurn(turn)
   const cue = cueOf?.(turn)
-  const music = cue?.aloud && turn.type !== 'arrive' ? `, ${cue.text.replace(/[“”]/g, '')}` : ''
+  const music = cue?.aloud && turn.type !== 'arrive' && turn.type !== 'stop' ? `, ${cue.text.replace(/[“”]/g, '')}` : ''
   if (stage === 'now') {
     const after = then && then.type !== 'arrive' ? `, then ${sayTurn(then)}` : ''
     return `${what[0].toUpperCase()}${what.slice(1)}${after}`

@@ -1,5 +1,4 @@
 import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Music2 } from 'lucide-react'
 import type { LngLat, Path } from './geo'
 import { journey } from './journey'
 import type { MapEngine } from './map/types'
@@ -119,7 +118,7 @@ export function SongBoxes({ map, path, boxes, changes, keepClear, onOpen }: Prop
           return (
             <li key={b.number}>
               <button className={`song-box${!spot ? ' song-box--none' : spot.small ? ' song-box--small' : ''}`} data-at={b.at} style={style} tabIndex={spot ? 0 : -1} aria-hidden={!spot || undefined} aria-label={`Song ${b.number}, ${b.title}, ${b.where}${b.isBreak ? ', after a break' : ''}`} onClick={onOpen}>
-                {b.image ? <img src={b.image} alt="" draggable={false} /> : <Music2 size={18} aria-hidden />}
+                {b.image ? <img src={b.image} alt="" draggable={false} /> : <b aria-hidden="true">{b.number}</b>}
               </button>
             </li>
           )
