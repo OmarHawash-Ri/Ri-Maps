@@ -1,0 +1,17 @@
+name: Attach the Android app
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: Release to attach it to, default: v1.1 }
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: gh-pages }
+      - run: cp download/ri-maps.apk Ri-Maps.apk && gh release upload "$TAG" Ri-Maps.apk --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}

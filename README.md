@@ -1,4 +1,9 @@
 # Ri Maps
+**Every trip, counted in songs.**
+
+[Website](https://omarhawash-ri.github.io/Ri-Maps/) · [Open the app](https://omarhawash-ri.github.io/Ri-Maps/app/) · [Download for Android and iPhone](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
+
+Made by [Omar Hawash (Ri)](https://github.com/OmarHawash-Ri). You may use and change it, **but you must credit Ri Maps and link here**: see [NOTICE](NOTICE) and [LICENSE](LICENSE) (Apache 2.0).
 
 Tells you how many **songs** away a place is, and plays music that lasts the walk or drive.
 One codebase makes the website, a single HTML file, the Android APK and the iPhone IPA (React, Vite, Capacitor).
