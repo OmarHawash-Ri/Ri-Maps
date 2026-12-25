@@ -2,7 +2,7 @@ name: Attach the Android app
 on:
   workflow_dispatch:
     inputs:
-      tag: { description: Release to attach it to, default: v1.1 }
+      tag: { description: Release to attach it to, default: v1.2 }
 permissions:
   contents: write
 jobs:

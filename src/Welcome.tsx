@@ -1,21 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, ChevronRight, FolderPlus, LocateFixed, Music2, SquarePlay } from 'lucide-react'
+import { Bell, ChevronRight, FolderPlus, Link2, LocateFixed } from 'lucide-react'
 import { calm } from './journey'
 import { askToNotify } from './notify'
-import * as spotify from './spotify'
 import { WelcomeScene } from './WelcomeScene'
 
 const LAST = 3
 
 interface Props {
   onLocate: () => void
-  onConnect: () => void
   onMusic: () => void
   onDone: () => void
 }
 
 /** What a stranger sees first: what the app does, what it asks for, and where the music comes from. */
-export function Welcome({ onLocate, onConnect, onMusic, onDone }: Props) {
+export function Welcome({ onLocate, onMusic, onDone }: Props) {
   // -1: the logo, on its own for a moment
   const [step, setStep] = useState(() => (calm() ? 0 : -1))
   const next = () => setStep((s) => Math.min(LAST, s + 1))
@@ -67,8 +65,7 @@ export function Welcome({ onLocate, onConnect, onMusic, onDone }: Props) {
             )}
             {step === 3 && (
               <>
-                {spotify.available && <button className="button primary" onClick={finish(onConnect)}><Music2 size={18} aria-hidden />Spotify</button>}
-                <button className="button" onClick={finish(onMusic)}><SquarePlay size={18} aria-hidden />YouTube or a playlist link</button>
+                <button className="button primary" onClick={finish(onMusic)}><Link2 size={18} aria-hidden />Paste a playlist</button>
                 <button className="button" onClick={finish(onMusic)}><FolderPlus size={18} aria-hidden />My own files</button>
                 <button className="text-button centre" onClick={finish(() => {})}>Later</button>
               </>

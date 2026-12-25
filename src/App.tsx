@@ -777,8 +777,7 @@ export function App() {
       data-stage={stage} data-searching={searching || undefined} data-part={part} data-provider={provider} data-hyper={hyper || undefined}
       style={panelTop !== undefined ? ({ '--under': `${Math.max(0, innerHeight - panelTop)}px` } as CSSProperties) : undefined}
     >
-      {!welcomed && <Welcome onDone={() => setWelcomed(true)} onLocate={() => void locate()} onMusic={openMusic}
-        onConnect={() => (connected ? openMusic() : void spotify.connect().catch(fail))} />}
+      {!welcomed && <Welcome onDone={() => setWelcomed(true)} onLocate={() => void locate()} onMusic={openMusic} />}
       <TripMap
         provider={provider} providerKey={provider === 'google' || provider === 'yandex' ? keys[provider] : ''} traffic={showTraffic}
         path={path} from={from?.at ?? null} mine={from?.name === HERE} to={to?.at ?? null} here={position && onRoute && path ? path.at(position.fraction) : here} done={done} speed={fix?.speed ?? 0} home={home}
@@ -877,7 +876,7 @@ export function App() {
                   ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />{music?.kind === 'youtube' ? `Get my trip playlist · ${count}` : music?.kind === 'link' ? `Start in ${serviceOf(music)} · ${count}` : `Play ${count} ${songsWord(count)}`}</button>
                   : music && unread(music)
                     ? <button className="button primary" disabled={!!busy} onClick={go}><Play size={20} fill="currentColor" aria-hidden />Start with {serviceOf(music)}</button>
-                    : <button className="button primary" onClick={openMusic}>{connected ? 'Choose a playlist' : spotify.available ? 'Connect Spotify' : 'Add your songs'}</button>}
+                    : <button className="button primary" onClick={openMusic}>{connected ? 'Choose a playlist' : 'Paste a playlist'}</button>}
               <button className="button square" aria-label="Trip options" onClick={() => setSheet('options')}><SlidersHorizontal size={22} aria-hidden /></button>
             </div>
             {plan
@@ -887,7 +886,7 @@ export function App() {
                   <button className="text-button" onClick={() => setSheet('poster')}><ImageIcon size={17} aria-hidden />Poster</button>
                 </div>
               )
-              : !unread(music) && spotify.available && !connected && <button className="text-button centre" onClick={openMusic}>Use my own files instead</button>}
+              : !unread(music) && !connected && <button className="text-button centre" onClick={openMusic}>Use my own files instead</button>}
           </>
         )}
 

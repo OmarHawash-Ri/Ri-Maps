@@ -208,10 +208,10 @@ function Listening({ music, connected, onMusic, onOpen, onError }: { music: Musi
         {paste}
         <ul className="rows">
           <li>
-            <button className="spotify" onClick={() => (spotify.available && spotify.getClientId() ? void spotify.connect().catch(onError) : onOpen())}>
+            <button onClick={onOpen}>
               <Music2 size={18} aria-hidden />
-              <b>{spotify.available ? 'Connect Spotify' : 'Add your songs'}</b>
-              <span>{spotify.available ? 'Use your Liked Songs and playlists' : 'Audio files on this computer'}</span>
+              <b>Your own songs</b>
+              <span>Audio files on this device</span>
               <ChevronRight className="rows-go" size={18} aria-hidden />
             </button>
           </li>

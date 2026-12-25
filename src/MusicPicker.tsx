@@ -44,8 +44,6 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
   const { library, progress, missed } = useSynced(connected, onError)
   const [matches, setMatches] = useState<spotify.Playlist[] | null>(null)
   const [files, setFiles] = useState<Track[]>([])
-  const [clientId, setClientId] = useState(spotify.getClientId)
-  const [setup, setSetup] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
 
@@ -117,11 +115,6 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
       onClose()
     })
 
-  function connect() {
-    if (!spotify.getClientId() && !clientId.trim()) return setSetup(true)
-    if (clientId.trim()) spotify.setClientId(clientId)
-    void attempt('Opening Spotify', spotify.connect)
-  }
 
   const row = (p: spotify.Playlist) => {
     const chosen = music?.kind === 'spotify' && music.name === p.name
@@ -141,55 +134,6 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
   return (
     <Dialog open={open} title="Your music" onClose={onClose}>
       {error && <p className="error" role="alert">{error}</p>}
-
-      <section className="group">
-        <h3>Spotify</h3>
-        {connected ? (
-          <>
-            <div className="sync">
-              <p role="status">
-                <b>{progress || (library ? `${total} ${songsWord(total)} synced` : 'Not synced yet')}</b>
-                {!progress && library && <small>{missed ? `${missed} playlists are left for next time` : `Last synced ${ago(library.at)}`}</small>}
-              </p>
-              <button className="chip" disabled={!!progress} onClick={() => void syncNow(onError)}><RefreshCw size={16} aria-hidden />Sync</button>
-            </div>
-            {mixing && (
-              <p className="hint">
-                Playlists you pick are added to “{music.name}”. <button className="text-button" onClick={() => onPick(null)}>Start over</button>
-              </p>
-            )}
-            <div className="chips chips--scroll" role="group" aria-label="Kind of songs">
-              <button aria-pressed={!vibe} onClick={() => onVibe(null)}>My playlists</button>
-              {VIBES.map((v) => <button key={v.id} aria-pressed={vibe === v.id} onClick={() => onVibe(v.id)}>{v.label}</button>)}
-            </div>
-            {!shown && (busy || progress) && <div className="list list--waiting" aria-hidden="true"><i /><i /><i /></div>}
-            {vibe && matches?.length === 0 && <p className="hint">No playlists found for this mood</p>}
-            {!!shown?.length && <div className="list">{shown.map(row)}</div>}
-            <button className="text-button" onClick={() => { spotify.disconnect(); void spotify.forget(); onDisconnect() }}>Disconnect Spotify</button>
-          </>
-        ) : spotify.available ? (
-          <>
-            <button className="button spotify-button" disabled={!!busy} onClick={connect}><Music2 size={20} aria-hidden />Connect Spotify</button>
-            <p className="hint">Sign in once. Your playlists and Liked Songs are synced, and you press Sync when you add new songs.</p>
-            {/* Only a copy of the app built without a Spotify ID ever shows this. */}
-            {setup && !import.meta.env.VITE_SPOTIFY_CLIENT_ID && (
-              <form className="group" onSubmit={(e) => { e.preventDefault(); connect() }}>
-                <p className="hint">
-                  This copy of Ri Maps isn’t registered with Spotify yet. Its owner does that once at{' '}
-                  <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noreferrer">developer.spotify.com</a>, with the redirect address <code>{spotify.redirectUri}</code>, and enters the Client ID here.
-                </p>
-                <label className="field">
-                  Client ID
-                  <input value={clientId} onChange={(e) => setClientId(e.target.value)} required pattern="\s*[0-9a-fA-F]{32}\s*" title="32 letters and numbers from the Spotify dashboard" autoComplete="off" spellCheck={false} />
-                </label>
-                <button className="button primary" disabled={!!busy}>Continue</button>
-              </form>
-            )}
-          </>
-        ) : (
-          <p className="hint">Spotify can’t sign in to a page opened from a file. Use the phone app or the website for Spotify.</p>
-        )}
-      </section>
 
       <section className="group">
         <h3>Paste a playlist link</h3>
@@ -216,6 +160,32 @@ export function MusicPicker({ open, music, mix, vibe, onVibe, connected, onDisco
         {channel?.length === 0 && <p className="hint">That channel has no public playlists</p>}
         <p className="hint">Songs from YouTube, SoundCloud, Deezer and Apple Music albums are counted exactly. Spotify and others don’t share song lengths, so those are counted at 3½ minutes a song.</p>
       </section>
+
+      {connected && <section className="group">
+        <h3>Spotify</h3>
+          <>
+            <div className="sync">
+              <p role="status">
+                <b>{progress || (library ? `${total} ${songsWord(total)} synced` : 'Not synced yet')}</b>
+                {!progress && library && <small>{missed ? `${missed} playlists are left for next time` : `Last synced ${ago(library.at)}`}</small>}
+              </p>
+              <button className="chip" disabled={!!progress} onClick={() => void syncNow(onError)}><RefreshCw size={16} aria-hidden />Sync</button>
+            </div>
+            {mixing && (
+              <p className="hint">
+                Playlists you pick are added to “{music.name}”. <button className="text-button" onClick={() => onPick(null)}>Start over</button>
+              </p>
+            )}
+            <div className="chips chips--scroll" role="group" aria-label="Kind of songs">
+              <button aria-pressed={!vibe} onClick={() => onVibe(null)}>My playlists</button>
+              {VIBES.map((v) => <button key={v.id} aria-pressed={vibe === v.id} onClick={() => onVibe(v.id)}>{v.label}</button>)}
+            </div>
+            {!shown && (busy || progress) && <div className="list list--waiting" aria-hidden="true"><i /><i /><i /></div>}
+            {vibe && matches?.length === 0 && <p className="hint">No playlists found for this mood</p>}
+            {!!shown?.length && <div className="list">{shown.map(row)}</div>}
+            <button className="text-button" onClick={() => { spotify.disconnect(); void spotify.forget(); onDisconnect() }}>Disconnect Spotify</button>
+          </>
+      </section>}
 
       <section className="group">
         <h3>Songs on this device</h3>
