@@ -37,4 +37,7 @@ for name in ['index.html', 'privacy.html', '404.html']:
     open(f'site-dist/{name}', 'w').write(re.sub(r'(href|src|poster)="/(?!/)', rf'\1="{base}', page))
 PY
 touch site-dist/.nojekyll
+# GitHub serves a domain of our own when this file names it.
+host="${SITE#*://}"; host="${host%%/*}"
+case "$host" in ''|*.github.io) ;; *) echo "$host" > site-dist/CNAME ;; esac
 echo "Built site-dist ($(du -sh site-dist | cut -f1))"

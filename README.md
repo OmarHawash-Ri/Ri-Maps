@@ -6,7 +6,7 @@
 
 **Every trip, counted in songs.**<br>Say where you’re going, paste a playlist, and drive a road coloured by your music.
 
-[**Website**](https://omarhawash-ri.github.io/Ri-Maps/) · [**Open the app**](https://omarhawash-ri.github.io/Ri-Maps/app/) · [**Download for Android and iPhone**](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
+[**Website**](https://rimaps.app/) · [**Open the app**](https://rimaps.app/app/) · [**Download for Android and iPhone**](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
 
 <img src="docs/images/demo.gif" width="300" alt="Typing Berlin and Paris, seeing 185 songs, picking a playlist and driving">
 
@@ -109,7 +109,7 @@ The redesign followed [unslop](https://github.com/heydamir/unslop) by Damir Soko
 
 ## The front page
 
-`npm run site` builds the front page and the app into `site-dist/`: the page at `/`, the app at `/app/`, the Android app at `/download/`. Any static host can serve it. `SITE=https://your.domain npm run site` sets the address for link previews. Add `https://your.domain/app/callback` to the redirect addresses in the Spotify dashboard.
+`npm run site` builds the front page and the app into `site-dist/`: the page at `/`, the app at `/app/`, the Android app at `/download/`. Any static host can serve it. `SITE=https://rimaps.app npm run site` sets the address for link previews. Add `https://your.domain/app/callback` to the redirect addresses in the Spotify dashboard.
 
 ## Android signing
 
