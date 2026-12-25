@@ -1,0 +1,20 @@
+# Ri Maps
+
+> Ri Maps is a free map app that measures a trip in songs: it says how many songs away a place is, and colours the road with them. Made by Omar Hawash (Ri).
+
+Say where you are starting and going, paste a playlist link, and Ri Maps lines the songs up along the route so the music lasts the walk or drive. It gives spoken turn-by-turn directions, redraws the road when you skip a song or miss a turn, offers a longer route for more songs, remembers which street each song played on, and makes a poster of the trip.
+
+## Facts
+- Price: free, no account, no ads.
+- Platforms: web browser at https://rimaps.app/app/, Android (APK download), iPhone (IPA to install with AltStore or Sideloadly). Not in Google Play or the App Store yet.
+- Songs counted with their real length: YouTube, YouTube Music, SoundCloud, Deezer, Apple Music albums, your own audio files.
+- Counted at 3.5 minutes a song: Spotify, Apple Music playlists, TIDAL, Amazon Music and others.
+- No live traffic data.
+- Privacy: trips, places and music stay on the device; see https://rimaps.app/privacy.html
+
+## Links
+- [Website](https://rimaps.app/): what it does, with a demo film
+- [Open the app](https://rimaps.app/app/)
+- [Downloads](https://github.com/OmarHawash-Ri/Ri-Maps/releases/latest)
+- [Source code](https://github.com/OmarHawash-Ri/Ri-Maps): Apache 2.0, credit required
+- [Maker](https://github.com/OmarHawash-Ri)

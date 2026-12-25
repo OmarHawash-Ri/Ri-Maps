@@ -37,6 +37,9 @@ for name in ['index.html', 'privacy.html', '404.html']:
     open(f'site-dist/{name}', 'w').write(re.sub(r'(href|src|poster)="/(?!/)', rf'\1="{base}', page))
 PY
 touch site-dist/.nojekyll
+cp site/robots.txt site/sitemap.xml site/llms.txt site-dist/
+# Lets Bing and others be told at once when a page changes (indexnow.org).
+cp site/indexnow.key "site-dist/$(cat site/indexnow.key).txt"
 # GitHub serves a domain of our own when this file names it.
 host="${SITE#*://}"; host="${host%%/*}"
 case "$host" in ''|*.github.io) ;; *) echo "$host" > site-dist/CNAME ;; esac
