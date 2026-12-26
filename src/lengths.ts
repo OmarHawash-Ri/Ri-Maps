@@ -4,6 +4,7 @@
  */
 import { AVERAGE_SONG_MS, type Track } from './engine'
 import { hear } from './links'
+import * as wolfSpotify from './wolfSpotify'
 
 const MAX_SONGS = 500
 /** Looking up names is slower, and Deezer allows 50 questions in 5 seconds. */
@@ -40,19 +41,35 @@ export async function spotifySongs(ids: string[]): Promise<Found> {
   type Row = { href: string; trackTitle: string; durationMs: number; artists?: { name: string }[] }
   const known = new Map<string, Row>()
   for (let i = 0; i < ids.length; i += AT_ONCE) {
-    const res = await fetch(`https://api.reccobeats.com/v1/track?ids=${ids.slice(i, i + AT_ONCE).join(',')}`)
-    if (!res.ok) break // busy: the rest are counted at an average song
-    for (const row of ((await res.json()) as { content?: Row[] }).content ?? []) known.set(row.href.slice(-22), row)
+    try {
+      const res = await fetch(`https://api.reccobeats.com/v1/track?ids=${ids.slice(i, i + AT_ONCE).join(',')}`)
+      if (!res.ok) break // busy: the rest are counted at an average song or looked up via wolfXspotify
+      for (const row of ((await res.json()) as { content?: Row[] }).content ?? []) known.set(row.href.slice(-22), row)
+    } catch {
+      break
+    }
   }
-  if (!known.size) throw new Error('The song lengths couldn’t be looked up right now. Try again in a minute')
+  const wolfTracks = new Map<string, Track>()
+  const missing = ids.filter((id) => !known.get(id)?.durationMs)
+  for (const id of missing.slice(0, 20)) {
+    try {
+      const track = await wolfSpotify.fetchTrack(id)
+      if (track) wolfTracks.set(id, track)
+    } catch {
+      // ignore and fall back to average duration
+    }
+  }
+  if (!known.size && !wolfTracks.size) throw new Error('The song lengths couldn’t be looked up right now. Try again in a minute')
   const tracks = ids.map((id, i): Track => {
+    const wolf = wolfTracks.get(id)
+    if (wolf) return wolf
     const row = known.get(id)
     return {
       id, uri: `spotify:track:${id}`, url: `https://open.spotify.com/track/${id}`,
       title: row?.trackTitle ?? `Song ${i + 1}`, artist: row?.artists?.[0]?.name ?? '', ms: row?.durationMs || AVERAGE_SONG_MS,
     }
   })
-  return { tracks, guessed: ids.filter((id) => !known.get(id)?.durationMs).length }
+  return { tracks, guessed: ids.filter((id) => !known.get(id)?.durationMs && !wolfTracks.has(id)).length }
 }
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

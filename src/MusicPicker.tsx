@@ -4,12 +4,13 @@ import { Dialog } from './Dialog'
 import type { Track } from './engine'
 import { VIBES, type VibeId } from './kinds'
 import { addFiles, clearFiles, listFiles } from './library'
-import { songsWord } from './words'
+import { formatDuration, songsWord, totalDuration } from './words'
 import * as spotify from './spotify'
 import { ago, syncNow, useSynced } from './synced'
-import { serviceOf, unread } from './links'
+import { readLink, serviceOf, unread } from './links'
 import { PasteLink } from './PasteLink'
 import { Cover } from './Trip'
+import * as wolfSpotify from './wolfSpotify'
 import * as youtube from './youtube'
 
 export interface Music {
@@ -89,17 +90,36 @@ export function MusicPicker({ open, music, parts, mix, vibe, onVibe, connected, 
   const choosePlaylist = (p: spotify.Playlist) =>
     attempt(`Loading “${p.name}”`, async () => {
       const kept = library?.lists.find((l) => l.id === p.id)
-      if (p.theirs && !kept?.tracks.length) {
-        onPick({ kind: 'spotify', name: p.name, tracks: [], uri: `spotify:playlist:${p.id}`, url: `https://open.spotify.com/playlist/${p.id}`, image: p.image })
-        return onClose()
+      let tracks: Track[] | undefined = kept?.tracks
+      let image = p.image
+      if (p.theirs && !tracks?.length) {
+        try {
+          const loaded = await wolfSpotify.fetchPlaylist(p.id)
+          tracks = loaded.tracks
+          image = image ?? loaded.image
+        } catch {
+          tracks = []
+        }
+        if (!tracks.length) {
+          onPick({ kind: 'spotify', name: p.name, tracks: [], uri: `spotify:playlist:${p.id}`, url: `https://open.spotify.com/playlist/${p.id}`, image })
+          return onClose()
+        }
       }
-      const tracks = kept?.tracks ?? (await spotify.loadTracks(p.id))
-      if (!tracks.length) throw new Error(`“${p.name}” has no songs that can be played`)
-      const picked: Music = { kind: 'spotify', name: p.name, tracks, image: p.image }
+      const resolved = tracks ?? (await spotify.loadTracks(p.id))
+      if (!resolved.length) throw new Error(`“${p.name}” has no songs that can be played`)
+      const picked: Music = { kind: 'spotify', name: p.name, tracks: resolved, uri: `spotify:playlist:${p.id}`, url: `https://open.spotify.com/playlist/${p.id}`, image }
       if (mixing) onAdd(picked)
       else onPick(picked)
       onClose()
     })
+
+  const refreshPlaylist = (p: Music) => {
+    if (!p.url) return
+    return attempt(`Refreshing “${p.name}”`, async () => {
+      const fresh = await readLink(p.url!)
+      onAdd(fresh)
+    })
+  }
 
 
   const [channel, setChannel] = useState<youtube.ChannelList[] | null>(null)
@@ -147,7 +167,8 @@ export function MusicPicker({ open, music, parts, mix, vibe, onVibe, connected, 
             {parts.map((p) => (
               <li key={`${p.kind} ${p.url ?? p.name}`}>
                 <Cover image={p.image} kind={p.kind} />
-                <p><b>{p.name}</b><small>{unread(p) ? `Plays in ${serviceOf(p)} when you start` : `${serviceOf(p)}, ${p.tracks.length} ${songsWord(p.tracks.length)}`}</small></p>
+                <p><b>{p.name}</b><small>{unread(p) ? `Plays in ${serviceOf(p)} when you start` : `${serviceOf(p)}, ${p.tracks.length} ${songsWord(p.tracks.length)} · ${formatDuration(totalDuration(p.tracks))}`}</small></p>
+                {p.url && <button className="icon-button" aria-label={`Refresh “${p.name}”`} disabled={!!busy} onClick={() => void refreshPlaylist(p)}><RefreshCw size={16} aria-hidden /></button>}
                 <button className="icon-button" aria-label={`Remove “${p.name}”`} onClick={() => onRemove(p)}><X size={17} aria-hidden /></button>
               </li>
             ))}
@@ -172,7 +193,7 @@ export function MusicPicker({ open, music, parts, mix, vibe, onVibe, connected, 
         {channel?.length === 0 && <p className="hint">That channel has no public playlists</p>}
         {music && unread(music)
           ? <p className="hint"><b>For the real lengths:</b> {serviceOf(music) === 'Spotify' ? 'open the playlist in Spotify on a computer, select all its songs, copy them, and paste them here.' : 'paste the song names here, one on each line, like “Rihanna - Diamonds”.'}</p>
-          : <p className="hint">Songs from YouTube, SoundCloud, Deezer and Apple Music albums are counted to the second. For Spotify and others, paste the link first, then the songs.</p>}
+          : <p className="hint">Songs from Spotify, YouTube, SoundCloud, Deezer and Apple Music albums are counted to the second. For other services, paste the link first, then the songs.</p>}
       </section>
 
       {connected && <section className="group">

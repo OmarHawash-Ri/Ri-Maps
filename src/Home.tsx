@@ -12,7 +12,7 @@ import type { Music } from './MusicPicker'
 import { PasteLink } from './PasteLink'
 import { PlaceField } from './PlaceField'
 import { GRAND } from './trips/grand'
-import { many, songsWord } from './words'
+import { formatDuration, many, songsWord, totalDuration } from './words'
 import * as spotify from './spotify'
 import { useSynced } from './synced'
 import { useSongsAway, type Away } from './tripSongs'
@@ -214,7 +214,7 @@ function Listening({ music, connected, onMusic, onAdd, onOpen, onError }: { musi
         <button onClick={onOpen}>
           {own.image ? <img className="rows-art" src={own.image} alt="" /> : <ListMusic size={18} aria-hidden />}
           <b>{own.name}</b>
-          <span>{unread(own) ? `Chosen, plays in ${serviceOf(own)}` : `${own.tracks.length} ${songsWord(own.tracks.length)}, chosen`}</span>
+          <span>{unread(own) ? `Chosen, plays in ${serviceOf(own)}` : `${own.tracks.length} ${songsWord(own.tracks.length)} · ${formatDuration(totalDuration(own.tracks))}, chosen`}</span>
           <ChevronRight className="rows-go" size={18} aria-hidden />
         </button>
       </li>

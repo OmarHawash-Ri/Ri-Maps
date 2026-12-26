@@ -1,5 +1,6 @@
 import { AVERAGE_SONG_MS } from './engine'
 import type { Music } from './MusicPicker'
+import * as wolfSpotify from './wolfSpotify'
 import * as youtube from './youtube'
 
 /**
@@ -183,6 +184,21 @@ export async function readLink(text: string): Promise<Music> {
     const [tracks, { name = 'YouTube playlist', image }] = await Promise.all([youtube.playlistTracks(list), youtube.playlistAbout(list)])
     if (!tracks.length) throw new Error(`“${name}” has no songs that can be played`)
     return { kind: 'youtube', name, tracks, url: link.url, image: image ?? tracks[0].image }
+  }
+  if (link.what === 'spotify') {
+    const target = wolfSpotify.extractSpotifyTarget(link.uri ?? link.url)
+    if (target && (target.kind === 'playlist' || target.kind === 'album')) {
+      try {
+        const collection = target.kind === 'album'
+          ? await wolfSpotify.fetchAlbum(target.id)
+          : await wolfSpotify.fetchPlaylist(target.id)
+        if (collection.tracks.length > 0) {
+          return { kind: 'spotify', name: collection.name, tracks: collection.tracks, url: link.url, uri: link.uri, image: collection.image }
+        }
+      } catch (err) {
+        if (err instanceof wolfSpotify.WolfSpotifyError && err.kind === 'not_found') throw gone(link.service)
+      }
+    }
   }
   const about = await describe(link)
   const name = about.title || nameIn(link.url) || `${link.service} playlist`

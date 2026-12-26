@@ -64,3 +64,47 @@ describe('a public YouTube playlist whose link preview is refused', () => {
     await expect(read(url)).rejects.toThrow('Check that it isn’t private')
   })
 })
+
+describe('Spotify playlists via wolfXspotify', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules() })
+  const url = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M'
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+  it('reads tracks and durations from wolfXspotify', async () => {
+    vi.stubGlobal('fetch', async (at: string) => {
+      if (at.startsWith('https://spotify.xwolf.space/api/playlist/')) {
+        return reply({
+          success: true,
+          playlist: {
+            id: '37i9dQZF1DXcBWIGoYBM5M',
+            name: 'Today’s Top Hits',
+            thumbnail: 'https://i.scdn.co/image/cover',
+            tracks: [{ id: '3h5T5JypYU7huFiVYhv1dr', title: 'BbY WOW', artist: 'KAROL G', duration_ms: 225_834 }],
+          },
+        })
+      }
+      return reply({}, 500)
+    })
+    const { readLink: read } = await import('./links')
+    expect(await read(url)).toMatchObject({
+      kind: 'spotify',
+      name: 'Today’s Top Hits',
+      url,
+      tracks: [{ id: '3h5T5JypYU7huFiVYhv1dr', title: 'BbY WOW', artist: 'KAROL G', ms: 225_834 }],
+    })
+  })
+
+  it('falls back to oEmbed metadata when wolfXspotify is unavailable', async () => {
+    vi.stubGlobal('fetch', async (at: string) =>
+      at.startsWith('https://spotify.xwolf.space/')
+        ? reply({}, 503)
+        : reply({ title: 'Today’s Top Hits', thumbnail_url: 'https://i.scdn.co/image/cover' }))
+    const { readLink: read } = await import('./links')
+    expect(await read(url)).toMatchObject({
+      kind: 'spotify',
+      name: 'Today’s Top Hits',
+      tracks: [],
+      url,
+    })
+  })
+})
